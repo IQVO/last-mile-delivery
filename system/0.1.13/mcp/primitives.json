@@ -1,0 +1,295 @@
+{
+  "apiVersion": "warehouse/mcp-primitives/v1",
+  "server": "com.retailnetwork.logistics/last-mile-delivery",
+  "tools": [
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY or COMPLETED), its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts (omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or FAILED, the optional outcomeDetail, failureReason, at). Read-only; an unknown route fails with not-found.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "routeId": {
+            "type": "string",
+            "description": "the route id, e.g. route-9f2c-..."
+          }
+        },
+        "required": [
+          "routeId"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_route",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "routeId": {
+            "type": "string"
+          },
+          "waveId": {
+            "type": "string"
+          },
+          "dspId": {
+            "type": "string"
+          },
+          "stationNodeId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "stopCount": {
+            "type": "integer"
+          },
+          "stops": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "stopNo": {
+                  "type": "integer"
+                },
+                "trackingNumbers": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "outcome": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stopNo",
+                "trackingNumbers"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "attempts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "routeId": {
+                  "type": "string"
+                },
+                "trackingNumber": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "outcomeDetail": {
+                  "type": "string"
+                },
+                "failureReason": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "routeId",
+                "trackingNumber",
+                "outcome",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "routeId",
+          "waveId",
+          "dspId",
+          "stationNodeId",
+          "state",
+          "stopCount",
+          "stops",
+          "attempts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read the stops of one wave: the packages inducted in it grouped by the opaque stopKey (the keyed hash of the normalized address; pkg:<trackingNumber> when no label data was received), in the order of each stop's first induction. Each stop carries its trackingNumbers and destinationPostalPrefix when the label data had it; no address is ever returned. Read-only; an unknown wave fails with not-found.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "waveId": {
+            "type": "string",
+            "description": "the wave id, e.g. wave-1b4e28ba-2fa1-4d3c-8f6e-0a1b2c3d4e5f"
+          }
+        },
+        "required": [
+          "waveId"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_wave_stops",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "stopKey": {
+                  "type": "string"
+                },
+                "destinationPostalPrefix": {
+                  "type": "string"
+                },
+                "trackingNumbers": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "stopKey",
+                "trackingNumbers"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List the delivery waves of one station for one service date, ordered by inductCutoffAt: state (OPEN, INDUCTION_CLOSED, DISPATCHED, COMPLETED or CANCELLED), the induct cutoff and delivery window, the stop capacity with assignedStops and remainingStops, costPerStopCents (the planner's declared marginal cost of one stop, integer cents, 0 until declared), gCo2ePerStop (the planner's declared marginal greenhouse emission of one stop, grams of CO2 equivalent, 0 until declared), and cancelReason on a cancelled wave. A station and date with no wave is an empty list. Read-only; a malformed station or a serviceDate that is not YYYY-MM-DD fails with validation-failed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stationNodeId": {
+            "type": "string",
+            "description": "the delivery station whose waves to list, e.g. node-42"
+          },
+          "serviceDate": {
+            "type": "string",
+            "description": "the station's local service date, YYYY-MM-DD, e.g. 2026-10-24"
+          }
+        },
+        "required": [
+          "stationNodeId",
+          "serviceDate"
+        ],
+        "additionalProperties": false
+      },
+      "name": "list_waves",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "waveId": {
+                  "type": "string"
+                },
+                "stationNodeId": {
+                  "type": "string"
+                },
+                "serviceDate": {
+                  "type": "string"
+                },
+                "inductCutoffAt": {
+                  "type": "string"
+                },
+                "windowStart": {
+                  "type": "string"
+                },
+                "windowEnd": {
+                  "type": "string"
+                },
+                "stopCapacity": {
+                  "type": "integer"
+                },
+                "assignedStops": {
+                  "type": "integer"
+                },
+                "remainingStops": {
+                  "type": "integer"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "cancelReason": {
+                  "type": "string"
+                },
+                "costPerStopCents": {
+                  "type": "integer"
+                },
+                "gCo2ePerStop": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "waveId",
+                "stationNodeId",
+                "serviceDate",
+                "inductCutoffAt",
+                "windowStart",
+                "windowEnd",
+                "stopCapacity",
+                "assignedStops",
+                "remainingStops",
+                "state",
+                "costPerStopCents",
+                "gCo2ePerStop"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "resources": [],
+  "resourceTemplates": [],
+  "prompts": []
+}

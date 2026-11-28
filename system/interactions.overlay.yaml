@@ -1,0 +1,384 @@
+# Interactions of last-mile-delivery (STANDARD.md Part B): every call this
+# context MAKES (technology + operation + business) and every event it
+# consumes (subscriptions).
+#
+# Outbound rest / mcp / a2a interactions: NONE. The context calls no sibling
+# (CLAUDE.md: "calls no sibling"; cross-context facts arrive only as events).
+# The only invocation technology is event.publish, through the transactional
+# outbox drained by the cmd/api relay. The MCP server (list_waves,
+# get_wave_stops, get_route) and the A2A agent (list_waves, get_route) are
+# read-only: they trigger no use case that publishes, so no mcp/a2a trigger.
+#
+# Not mapped as interactions (see declaredNotRaised): PackagePickupOut.
+# Not mapped as subscriptions: the analytics projector (cmd/lm-projector)
+# reads this context's OWN topics back (ADR 0012); that is not a sibling event.
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+  # --- ScheduleWave
+  - id: schedule-wave-publish-delivery-wave-scheduled
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveScheduled }
+    business:
+      capability: wave.scheduling
+      process: wave-scheduling
+      useCase: ScheduleWave
+      triggers:
+        - { kind: api, via: rest, ref: scheduleWave, actor: "human:station-planner" }
+      purpose: Announce a new OPEN delivery wave (induct cutoff, delivery window, stop capacity) that delivery-promise and order-sourcing plan the last leg on.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: schedule-wave-publish-delivery-wave-capacity-changed
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveCapacityChanged }
+    business:
+      capability: wave.induction
+      process: package-induction
+      useCase: ScheduleWave
+      triggers:
+        - { kind: api, via: rest, ref: scheduleWave, actor: "human:station-planner" }
+      purpose: Announce the new stop count when the InductDeferredOnSchedule sweep inducts a waiting package of the station into the newly scheduled wave.
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- CancelWave
+  - id: cancel-wave-publish-delivery-wave-cancelled
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveCancelled }
+    business:
+      capability: wave.scheduling
+      process: wave-cancellation
+      useCase: CancelWave
+      triggers:
+        - { kind: api, via: rest, ref: cancelWave, actor: "human:station-planner" }
+      purpose: Announce that an OPEN wave was cancelled (integration event, gap G5) so promise and sourcing stop relying on it.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: cancel-wave-publish-delivery-wave-capacity-changed
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveCapacityChanged }
+    business:
+      capability: wave.induction
+      process: package-reinduction
+      useCase: CancelWave
+      triggers:
+        - { kind: api, via: rest, ref: cancelWave, actor: "human:station-planner" }
+      purpose: Announce the new stop count of the next eligible wave when a package of the cancelled wave is re-inducted onto it (G17).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: cancel-wave-publish-package-induction-deferred
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred }
+    business:
+      capability: wave.induction
+      process: package-reinduction
+      useCase: CancelWave
+      triggers:
+        - { kind: api, via: rest, ref: cancelWave, actor: "human:station-planner" }
+      purpose: Tell delivery-promise that a package of the cancelled wave found no other eligible wave and waits at the station.
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- DispatchWave
+  - id: dispatch-wave-publish-delivery-wave-capacity-changed
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveCapacityChanged }
+    business:
+      capability: wave.induction
+      process: package-reinduction
+      useCase: DispatchWave
+      triggers:
+        - { kind: api, via: rest, ref: dispatchWave, actor: "human:station-planner" }
+      purpose: Announce the new stop count of the next eligible wave when a package that no route of the dispatched wave holds is re-inducted onto it (A11).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: dispatch-wave-publish-package-induction-deferred
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred }
+    business:
+      capability: wave.induction
+      process: package-reinduction
+      useCase: DispatchWave
+      triggers:
+        - { kind: api, via: rest, ref: dispatchWave, actor: "human:station-planner" }
+      purpose: Tell delivery-promise that a package no route of the dispatched wave holds found no other eligible wave and waits at the station.
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- DeclareWaveCost
+  - id: declare-wave-cost-publish-wave-cost-declared
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.WaveCostDeclared }
+    business:
+      capability: wave.cost-declaration
+      process: wave-cost-declaration
+      useCase: DeclareWaveCost
+      triggers:
+        - { kind: api, via: rest, ref: declareWaveCost, actor: "human:station-planner" }
+      purpose: Publish the planner's declared marginal cost of one stop (integer cents) that order-sourcing reads into its AssignmentCost (ADR 0011, roadmap F7).
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- DeclareWaveEmission
+  - id: declare-wave-emission-publish-wave-emission-declared
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.WaveEmissionDeclared }
+    business:
+      capability: wave.emission-declaration
+      process: wave-emission-declaration
+      useCase: DeclareWaveEmission
+      triggers:
+        - { kind: api, via: rest, ref: declareWaveEmission, actor: "human:station-planner" }
+      purpose: Publish the planner's declared marginal greenhouse emission of one stop (g CO2e) that order-sourcing reads into its estimatedCo2eGrams (ADR 0016, roadmap C9).
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- PlanRoute
+  - id: plan-route-publish-route-planned-analytics
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileAnalytics
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.analytics, type: com.retailnetwork.logistics.last-mile-delivery.route.RoutePlanned }
+    business:
+      capability: route.planning
+      process: route-planning
+      useCase: PlanRoute
+      triggers:
+        - { kind: api, via: rest, ref: planRoute, actor: "human:station-planner" }
+      purpose: Analytics-only fact that a route of a delivery service partner was planned in a wave, with its stop count for the route-efficiency report (ADR 0012).
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- StartRoute
+  - id: start-route-publish-package-out-for-delivery
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.route.PackageOutForDelivery }
+    business:
+      capability: route.execution
+      process: route-start
+      useCase: StartRoute
+      triggers:
+        - { kind: api, via: rest, ref: startRoute, actor: "human:station-planner" }
+      purpose: Tell shipping-and-tracking that each package of the started route is out for delivery (one event per tracking number, A14).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: start-route-publish-stop-eta-window-assigned
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned }
+    business:
+      capability: route.execution
+      process: route-start
+      useCase: StartRoute
+      triggers:
+        - { kind: api, via: rest, ref: startRoute, actor: "human:station-planner" }
+      purpose: Tell shipping-and-tracking the ETA window of each stop of the started route, bounded by the wave's delivery window (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- RecordAttempt
+  - id: record-attempt-publish-delivery-attempted
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted }
+    business:
+      capability: delivery.attempts
+      process: delivery-attempt-recording
+      useCase: RecordAttempt
+      triggers:
+        - { kind: api, via: rest, ref: recordAttempt, actor: "human:delivery-driver" }
+      purpose: Tell shipping-and-tracking the outcome of a delivery attempt on a route, one event per package.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: record-attempt-publish-delivery-wave-capacity-changed
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveCapacityChanged }
+    business:
+      capability: wave.induction
+      process: package-reinduction
+      useCase: RecordAttempt
+      triggers:
+        - { kind: api, via: rest, ref: recordAttempt, actor: "human:delivery-driver" }
+      purpose: Announce the new stop count of the next eligible wave when RetryNextWave inducts a package whose attempt failed (A18, A19).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: record-attempt-publish-package-induction-deferred
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred }
+    business:
+      capability: wave.induction
+      process: package-reinduction
+      useCase: RecordAttempt
+      triggers:
+        - { kind: api, via: rest, ref: recordAttempt, actor: "human:delivery-driver" }
+      purpose: Tell delivery-promise that a package whose attempt failed found no next wave and waits at the station (RetryNextWave, A19).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: record-attempt-publish-package-return-initiated
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated }
+    business:
+      capability: delivery.attempts
+      process: package-return
+      useCase: RecordAttempt
+      triggers:
+        - { kind: api, via: rest, ref: recordAttempt, actor: "human:delivery-driver" }
+      purpose: Tell shipping-and-tracking that the third failed attempt ended the package's delivery and a return starts (G16).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: record-attempt-publish-delivery-point-flagged
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged }
+    business:
+      capability: delivery.point-profile
+      process: delivery-point-flagging
+      useCase: RecordAttempt
+      triggers:
+        - { kind: api, via: rest, ref: recordAttempt, actor: "human:delivery-driver" }
+      purpose: Warn shipping-and-tracking, per tracking number, that a drop-off point reached two counted failed visits (ADR 0014, roadmap C5).
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- InductOnArrival
+  - id: induct-on-arrival-publish-delivery-wave-capacity-changed
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveCapacityChanged }
+    business:
+      capability: wave.induction
+      process: package-induction
+      useCase: InductOnArrival
+      triggers:
+        - { kind: event, ref: com.retailnetwork.logistics.linehaul-transportation.load.LoadArrived, actor: system }
+      purpose: Announce the new stop count of the wave that takes a package when its load arrives at the delivery station (policy InductOnArrival).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: induct-on-arrival-publish-package-induction-deferred
+    technology: event.publish
+    operation:
+      asset: last-mile-delivery/asyncapi
+      id: publishLastMileEvents
+      effect: write
+      event: { channel: retailnetwork.last-mile-delivery.events, type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred }
+    business:
+      capability: wave.induction
+      process: package-induction
+      useCase: InductOnArrival
+      triggers:
+        - { kind: event, ref: com.retailnetwork.logistics.linehaul-transportation.load.LoadArrived, actor: system }
+      purpose: Tell delivery-promise that a package arrived at the station and no wave takes it yet (A10, A19).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions:
+
+  - id: consume-linehaul-transportation-receive-load-arrived
+    operation:
+      asset: linehaul-transportation/asyncapi
+      id: publishLinehaulEvents
+      consumerOperation: receiveLoadArrived
+      event:
+        channel: retailnetwork.linehaul-transportation.events
+        types:
+          - com.retailnetwork.logistics.linehaul-transportation.load.LoadArrived
+    business:
+      capability: wave.induction
+      process: package-induction
+      useCases: [InductOnArrival]
+      purpose: Induct every package of a load that reached a delivery station into the earliest eligible wave, or defer it when no wave takes it (policy InductOnArrival).
+
+  - id: consume-node-topology-receive-node-topology-events
+    operation:
+      asset: node-topology/asyncapi
+      id: publishNodeTopologyEvents
+      consumerOperation: receiveNodeTopologyEvents
+      event:
+        channel: retailnetwork.node-topology.events
+        types:
+          - com.retailnetwork.logistics.node-topology.node.NodeRegistered
+          - com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned
+    business:
+      capability: station.directory
+      process: station-tracking
+      useCases: [ApplyNodeRegistered, ApplyServiceAreaAssigned]
+      purpose: Keep the StationView current (delivery stations and the service area, with its delivery mode, of each postal prefix) so waves and partners are only created for known stations and carrier-handoff areas are refused.
+
+  - id: consume-shipping-and-tracking-receive-label-issued
+    operation:
+      asset: shipping-and-tracking/asyncapi
+      id: publishShippingAndTrackingEvents
+      consumerOperation: receiveLabelIssued
+      event:
+        channel: retailnetwork.shipping-and-tracking.events
+        types:
+          - com.retailnetwork.logistics.shipping-and-tracking.label.LabelIssued
+    business:
+      capability: wave.induction
+      process: package-stop-tracking
+      useCases: [ApplyLabelIssued]
+      purpose: Keep the PackageStopView (stopKey, destination postal prefix, assignmentId per tracking number) so induction can group packages into stops.
+
+declaredNotRaised:
+  - channel: retailnetwork.last-mile-delivery.events
+    type: com.retailnetwork.logistics.last-mile-delivery.route.PackagePickupOut
+    reason: Dormant (ADR 0017). The only raiser is Route.Start (internal/domain/route/route_start.go), and only for a wave induction of kind PICKUP; the only production caller of DeliveryWave.Induct is writer.place (internal/application/usecases/induct.go), which always passes wave.KindDelivery ("a PICKUP kind is written only by an explicit caller of the aggregate's seam, none exists yet"). The remaining callers of Induct with KindPickup are repository contract tests (internal/adapters/outbound/repocontract/waves.go).
