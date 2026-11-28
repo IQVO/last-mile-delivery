@@ -1,0 +1,37 @@
+# last-mile-delivery 0.1.13 (v0.1.13, 85b2094) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: last-mile-delivery
+  name: Last Mile Delivery
+  kind: bounded-context
+  version: 0.1.13
+  description: Last-Mile Delivery (retail network, Supporting, logistics tier) - delivery waves, routes
+    for delivery service partners and delivery attempts; publishes on retailnetwork.last-mile-delivery.events
+    and .analytics
+  repository: https://github.com/IQVO/last-mile-delivery
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: retail-network
+  name: Retail Network
+  summary: 'The retail fulfillment network: a separate organization owning the customer, the catalogue,
+    the delivery promise, order sourcing and the parcel network.'
+boundedContext:
+  id: last-mile-delivery
+  name: Last Mile Delivery
+  classification: Supporting
+  tier: Retail Network, logistics tier
+  purpose: 'Runs each delivery station: publishes delivery waves (induct cutoff, delivery window, stop
+    capacity) that the promise relies on, plans routes for delivery service partners, and records every
+    delivery attempt.'
+  publishes:
+  - retailnetwork.last-mile-delivery.analytics
+  - retailnetwork.last-mile-delivery.events
+tags:
+- wave
+- route
+- packageattempthistory
+- partner
+assets: system-assets.yaml
+interactions: interactions.yaml
