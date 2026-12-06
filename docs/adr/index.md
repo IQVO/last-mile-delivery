@@ -33,3 +33,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0017](./0017-return-pickup-inductions.md) | return-pickup inductions (Induction.Kind, the COLLECTED outcome, PackagePickupOut; roadmap C8-LM, activation-gated) | Accepted (2026-11-14) |
 | [0018](./0018-delivery-point-flag-names-every-package-of-a-visit.md) | the delivery-point flag names every package of a failed visit (refines ADR 0014) | Accepted (2026-11-18) |
 | [0019](./0019-idempotency-replay-classes-a-retryable-refusal-is-not-stored.md) | idempotency replay classes (every problem type is FINAL, OUTCOME or RETRYABLE; a retryable refusal is not stored; supersedes the "4xx is stored" line of ADR 0010) | Accepted (2026-11-20) |
+| [0020](./0020-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1; all five routes L1) | Accepted (2026-12-06) |
