@@ -13,7 +13,7 @@ Run `cmd/api` on your machine against a local Postgres and the fleet's Kafka bro
 
 - Go 1.27.3 (`go.mod`).
 - Docker, for a throwaway Postgres and for `make integration` (testcontainers).
-- A Kafka broker. The fleet has **one** broker platform-wide: from the host it is `localhost:9092` (the kind cluster maps it). The old docker-compose Kafka is retired; do not start another one. The service needs a reachable broker at boot for `/readyz`, the outbox relay and the three consumers; a broker that is slow to come up only delays them (Kafka is dialled lazily).
+- A Kafka broker. The fleet has **one** broker platform-wide: from the host it is `localhost:9092` (the k3s cluster maps it). The old docker-compose Kafka is retired; do not start another one. The service needs a reachable broker at boot for `/readyz`, the outbox relay and the three consumers; a broker that is slow to come up only delays them (Kafka is dialled lazily).
 - `golangci-lint` and `lefthook` if you plan to commit (`lefthook install` once per clone).
 
 ## `make` targets
