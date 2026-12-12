@@ -162,3 +162,79 @@ func TestCloseRouteTwiceIsAnIllegalTransition(t *testing.T) {
 		wantIs(t, err, shared.ErrIllegalTransition)
 	})
 }
+
+// failingOutbox refuses every append, so the unit of work of a use case
+// fails after its aggregates were changed in memory.
+type failingOutbox struct{ ports.EventOutbox }
+
+func (failingOutbox) Append(context.Context, ...shared.Event) error {
+	return errors.New("outbox unavailable")
+}
+
+// routesConflictingOnceOnClose answers ErrConcurrentUpdate to the first Save
+// of a CLOSED route, as a concurrent writer of the same route would.
+type routesConflictingOnceOnClose struct {
+	ports.RouteRepository
+	saves *int
+}
+
+func (r routesConflictingOnceOnClose) Save(ctx context.Context, rt *route.Route) error {
+	*r.saves++
+	if *r.saves == 1 && rt.State() == route.StateClosed {
+		return ports.ErrConcurrentUpdate
+	}
+	return r.RouteRepository.Save(ctx, rt)
+}
+
+// CloseRoute re-inducts several packages and closes the route in one unit of
+// work: when the outbox append fails, nothing of it is kept.
+func TestCloseRouteIsAllOrNothingWhenTheOutboxFails(t *testing.T) {
+	e := dispatchedRoute(t, true)
+	e.start(t)
+	_, err := e.attempt("TRK-1", route.OutcomeDelivered, "", t0.Add(8*time.Hour))
+	noErr(t, err)
+	d := e.deps
+	d.Outbox = failingOutbox{d.Outbox}
+	_, err = usecases.NewCloseRoute(d).Execute(context.Background(),
+		usecases.CloseRouteCommand{RouteID: "route-1", ClosedAt: closedAt, Reason: "van breakdown"})
+	if err == nil {
+		t.Fatal("CloseRoute succeeded although the outbox failed")
+	}
+	if r := e.loadRoute(t, "route-1"); r.State() != route.StateOutForDelivery {
+		t.Fatalf("route = %s, want OUT_FOR_DELIVERY after a failed close", r.State())
+	}
+	for _, tn := range []string{"TRK-2", "TRK-3"} {
+		if _, ok := e.loadWave(t, "wave-2").Induction(tn); ok {
+			t.Fatalf("%s re-inducted onto wave-2 although the close failed", tn)
+		}
+		assertHistory(t, e, tn, history.StatusInducted, 0)
+	}
+	if got := e.loadWave(t, "wave-1").State(); got != wave.StateDispatched {
+		t.Fatalf("wave-1 = %s, want DISPATCHED", got)
+	}
+}
+
+// A concurrent update of the route makes CloseRoute re-run its whole unit of
+// work once: the events are published once and no package is inducted twice.
+func TestCloseRouteRetriesAConcurrentUpdateOnceWithoutDuplicates(t *testing.T) {
+	e := dispatchedRoute(t, true)
+	e.start(t)
+	_, err := e.attempt("TRK-1", route.OutcomeDelivered, "", t0.Add(8*time.Hour))
+	noErr(t, err)
+	before := len(e.eventNames())
+	saves := 0
+	d := e.deps
+	d.Routes = routesConflictingOnceOnClose{d.Routes, &saves}
+	_, err = usecases.NewCloseRoute(d).Execute(context.Background(),
+		usecases.CloseRouteCommand{RouteID: "route-1", ClosedAt: closedAt, Reason: "van breakdown"})
+	noErr(t, err)
+	if got := e.eventNames()[before:]; len(got) != 4 {
+		t.Fatalf("events after a retried close = %v, want 2 PackageNotAttempted and 2 capacity changes, once", got)
+	}
+	if got := e.loadWave(t, "wave-2").AssignedStops(); got != 2 {
+		t.Fatalf("wave-2 stops = %d, want 2 (no double induction on the retry)", got)
+	}
+	if r := e.loadRoute(t, "route-1"); r.State() != route.StateClosed {
+		t.Fatalf("route = %s, want CLOSED", r.State())
+	}
+}
