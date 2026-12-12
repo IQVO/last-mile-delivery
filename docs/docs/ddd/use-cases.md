@@ -22,6 +22,7 @@ Source: `internal/application/usecases/{waves,routes,partners,induct,consumers,q
 | `PlanRoute` | `Route` (reads wave, partner) | station planner | REST `POST /routes` |
 | `StartRoute` | `Route` (reads wave) | DSP driver app | REST `POST /routes/{routeId}/starts` |
 | `RecordAttempt` | `Route` + `PackageAttemptHistory` (+ wave, completion) | DSP driver app | REST `POST /routes/{routeId}/attempts` |
+| `CloseRoute` | `Route` (to `CLOSED`) + `PackageAttemptHistory` (re-induction, + wave, completion) | DSP driver app | REST `POST /routes/{routeId}/closures` ([ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)) |
 | `ContractPartner` | `DeliveryServicePartner` | station planner | REST `POST /partners` |
 | `DeactivatePartner` | `DeliveryServicePartner` | station planner | REST `POST /partners/{dspId}/deactivations` |
 | `InductOnArrival` (policy) | `PackageAttemptHistory`, `DeliveryWave` | `LoadArrived` | Kafka consumer `linehaul` |
@@ -29,7 +30,7 @@ Source: `internal/application/usecases/{waves,routes,partners,induct,consumers,q
 | `ApplyLabelIssued` | read model `rm_package_stops` | `LabelIssued` | Kafka consumer `shipping` |
 | `ListWaves`, `GetWaveStops`, `GetRoute` | none (reads) | any client | REST `GET`, MCP tools, A2A skills |
 
-Policies that run inside other use cases: `InductDeferredOnSchedule` (inside `ScheduleWave`), `RetryNextWave` (inside `RecordAttempt`), `CompleteWaveOnLastRoute` (inside `DispatchWave` and `RecordAttempt`), re-induction of leftovers (inside `DispatchWave` and `CancelWave`).
+Policies that run inside other use cases: `InductDeferredOnSchedule` (inside `ScheduleWave`), `RetryNextWave` (inside `RecordAttempt`), `CompleteWaveOnLastRoute` (inside `DispatchWave`, `RecordAttempt` and `CloseRoute`), re-induction of leftovers (inside `DispatchWave`, `CancelWave` and `CloseRoute`).
 
 ## Error mapping
 

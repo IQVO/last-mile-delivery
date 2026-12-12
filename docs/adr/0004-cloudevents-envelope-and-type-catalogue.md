@@ -59,6 +59,7 @@ type: com.retailnetwork.logistics.last-mile-delivery.route.PackageOutForDelivery
 type: com.retailnetwork.logistics.last-mile-delivery.route.PackagePickupOut stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.route.PackageNotAttempted stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged stream: events
@@ -76,6 +77,7 @@ type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.Delive
 | `PackagePickupOut` | `routeId` | StartRoute is saved, one per PICKUP tracking number (ADR 0017, activation-gated) | `{routeId, trackingNumber, stopKey, stationNodeId, at}` |
 | `DeliveryAttempted` | `routeId` | RecordAttempt is saved, one per package | `{routeId, trackingNumber, outcome, outcomeDetail?, failureReason?, at}` |
 | `StopEtaWindowAssigned` | `routeId` | StartRoute is saved, one per stop, after every `PackageOutForDelivery` (ADR 0013) | `{routeId, stopNo, stopKey, trackingNumbers, etaStart, etaEnd}` |
+| `PackageNotAttempted` | `routeId` | CloseRoute is saved, one per package without an attempt (ADR 0021) | `{routeId, waveId, trackingNumber, stationNodeId, closedAt, reason}` |
 | `PackageInductionDeferred` | `trackingNumber` | no wave accepts a package that is at the station | `{trackingNumber, assignmentId?}` |
 | `PackageReturnInitiated` | `trackingNumber` | the third failed attempt of a package | `{trackingNumber}` |
 | `DeliveryPointFlagged` | `stopKey` | RecordAttempt leaves a delivery point with two open counted failures and packages not told yet (ADR 0014) | `{stopKey, reason, failures, trackingNumbers, flaggedAt}` |

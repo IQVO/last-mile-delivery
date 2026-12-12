@@ -168,6 +168,26 @@ func (s *Server) handleRecordAttempt(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toAttemptBody(v))
 }
 
+// handleCloseRoute closes an OUT_FOR_DELIVERY route (ADR 0021). It refuses
+// with the shared problems only: validation-failed (reason or closedAt, FINAL),
+// illegal-transition (not out for delivery, or every package attempted,
+// RETRYABLE), not-found and concurrent-update (RETRYABLE).
+func (s *Server) handleCloseRoute(w http.ResponseWriter, r *http.Request) {
+	var req closeRouteRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	v, err := s.CloseRoute.Execute(r.Context(), usecases.CloseRouteCommand{
+		RouteID: route.ID(chi.URLParam(r, "routeId")), ClosedAt: req.ClosedAt, Reason: req.Reason,
+	})
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toRouteBody(v))
+}
+
 func (s *Server) handleContractPartner(w http.ResponseWriter, r *http.Request) {
 	var req contractPartnerRequest
 	if err := decodeJSON(r, &req); err != nil {

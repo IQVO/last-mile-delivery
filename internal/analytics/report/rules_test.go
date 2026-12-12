@@ -37,7 +37,10 @@ func TestIsCompletedRoute(t *testing.T) {
 	cases := []struct {
 		out, attempted int
 		want           bool
-	}{{3, 3, true}, {1, 1, true}, {3, 2, false}, {0, 0, false}, {2, 0, false}, {2, 3, false}}
+	}{{3, 3, true}, {1, 1, true}, {3, 2, false}, {0, 0, false}, {2, 0, false}, {2, 3, false},
+		// A CLOSED route (ADR 0021): its unattempted packages raise no
+		// DeliveryAttempted, so it stays short of COMPLETED.
+		{2, 1, false}}
 	for _, c := range cases {
 		if got := report.IsCompletedRoute(c.out, c.attempted); got != c.want {
 			t.Errorf("IsCompletedRoute(%d, %d) = %v, want %v", c.out, c.attempted, got, c.want)

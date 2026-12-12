@@ -110,7 +110,30 @@ func (StopEtaWindowAssigned) Entity() string { return entity }
 // SubjectID returns the routeId.
 func (e StopEtaWindowAssigned) SubjectID() string { return string(e.RouteID) }
 
+// PackageNotAttempted is raised by Close, once per package the driver never
+// attempted, in stop order (ADR 0021). It shares topic, subject and Kafka key
+// with DeliveryAttempted, so a route's facts stay ordered.
+type PackageNotAttempted struct {
+	shared.Header
+	RouteID        ID
+	WaveID         wave.ID
+	TrackingNumber string
+	StationNodeID  string
+	ClosedAt       time.Time
+	Reason         string
+}
+
+// EventName returns "PackageNotAttempted".
+func (PackageNotAttempted) EventName() string { return "PackageNotAttempted" }
+
+// Entity returns "route".
+func (PackageNotAttempted) Entity() string { return entity }
+
+// SubjectID returns the routeId.
+func (e PackageNotAttempted) SubjectID() string { return string(e.RouteID) }
+
 var (
+	_ shared.Event = PackageNotAttempted{}
 	_ shared.Event = RoutePlanned{}
 	_ shared.Event = PackageOutForDelivery{}
 	_ shared.Event = PackagePickupOut{}

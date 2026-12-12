@@ -96,6 +96,12 @@ const sidebar: SidebarsConfig = {
           label: "Record a delivery attempt (RecordAttempt)",
           className: "api-method post",
         },
+        {
+          type: "doc",
+          id: "api-reference/rest/close-route",
+          label: "Close a route with packages unattempted (CloseRoute)",
+          className: "api-method post",
+        },
       ],
     },
     {
