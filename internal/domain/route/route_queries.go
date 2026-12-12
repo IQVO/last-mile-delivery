@@ -31,7 +31,8 @@ func (r *Route) AllAttempted() bool { return len(r.attempts) == len(r.Packages()
 
 // StopOutcome is the outcome of stop no, derived from its packages' attempts: no
 // outcome until every package has one, then DELIVERED when all were delivered,
-// else FAILED (ADR 0002, A17).
+// else FAILED (ADR 0002, A17). A NOT_ATTEMPTED package leaves its stop without
+// an outcome (ADR 0021).
 func (r *Route) StopOutcome(no int) (Outcome, bool) {
 	if no < 1 || no > len(r.stops) {
 		return "", false
@@ -39,7 +40,7 @@ func (r *Route) StopOutcome(no int) (Outcome, bool) {
 	out := OutcomeDelivered
 	for _, tn := range r.stops[no-1].TrackingNumbers {
 		a, ok := r.AttemptOf(tn)
-		if !ok {
+		if !ok || a.Outcome == OutcomeNotAttempted {
 			return "", false
 		}
 		if a.Outcome == OutcomeFailed {
@@ -47,4 +48,16 @@ func (r *Route) StopOutcome(no int) (Outcome, bool) {
 		}
 	}
 	return out, true
+}
+
+// NotAttempted returns, in stop order, the packages CloseRoute marked
+// NOT_ATTEMPTED (ADR 0021).
+func (r *Route) NotAttempted() []string {
+	var out []string
+	for _, tn := range r.Packages() {
+		if a, ok := r.AttemptOf(tn); ok && a.Outcome == OutcomeNotAttempted {
+			out = append(out, tn)
+		}
+	}
+	return out
 }

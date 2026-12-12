@@ -45,7 +45,8 @@ type RouteRepository interface {
 	// PackagesInWave returns every tracking number held by any route of the
 	// wave (empty when none), ordered ascending.
 	PackagesInWave(ctx context.Context, id wave.ID) ([]string, error)
-	// CountUncompleted returns how many routes of the wave are not COMPLETED.
+	// CountUncompleted returns how many routes of the wave are neither
+	// COMPLETED nor CLOSED (ADR 0021).
 	CountUncompleted(ctx context.Context, id wave.ID) (int, error)
 	// Save persists the route under the concurrency rule of the package
 	// comment; an adapter appends the attempts not stored yet.

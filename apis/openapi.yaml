@@ -503,6 +503,51 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         '500':
           $ref: '#/components/responses/InternalError'
+  /routes/{routeId}/closures:
+    post:
+      tags: [Routes]
+      operationId: closeRoute
+      summary: Close a route with packages unattempted (CloseRoute)
+      description: >-
+        OUT_FOR_DELIVERY to the terminal CLOSED (ADR 0021). Every package
+        without an attempt publishes PackageNotAttempted and is re-inducted
+        onto the next eligible wave, or deferred (PackageInductionDeferred),
+        in the same transaction. No failed attempt is counted and no delivery
+        point is flagged. The attempts already recorded are kept; the route's
+        attempts list leaves the unattempted packages out. The last route of
+        the wave to be COMPLETED or CLOSED completes the wave. A route that is
+        not OUT_FOR_DELIVERY, or whose every package has an attempt, is 409
+        illegal-transition (not stored under the Idempotency-Key, ADR 0019); a
+        missing or invalid closedAt or reason is 422 validation-failed.
+      parameters:
+        - $ref: '#/components/parameters/RouteId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseRouteRequest'
+      responses:
+        '200':
+          description: Route closed.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Route'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /partners:
     post:
       tags: [Partners]
@@ -1254,7 +1299,11 @@ components:
             type: string
     RouteState:
       type: string
-      enum: [PLANNED, OUT_FOR_DELIVERY, COMPLETED]
+      enum: [PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED]
+      description: >-
+        CLOSED is terminal (CloseRoute, ADR 0021): the driver ended the route
+        with packages unattempted. It counts as done for the wave, but it is
+        not COMPLETED.
     Outcome:
       type: string
       enum: [DELIVERED, FAILED, COLLECTED]
@@ -1349,6 +1398,20 @@ components:
         at:
           type: string
           format: date-time
+    CloseRouteRequest:
+      type: object
+      additionalProperties: false
+      required: [closedAt, reason]
+      properties:
+        closedAt:
+          type: string
+          format: date-time
+          description: When the driver ended the route.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Free text (trimmed, no control characters); the model defines no vocabulary.
     OutcomeDetail:
       type: string
       enum: [NOT_HOME, ACCESS_PROBLEM, OTHER, SAFE_PLACE_USED]

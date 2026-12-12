@@ -32,6 +32,7 @@ Source: `apis/asyncapi.yaml` (channels `lastMileEvents`, `lastMileAnalytics`, `l
 | `PackageOutForDelivery` | `com.retailnetwork.logistics.last-mile-delivery.route.PackageOutForDelivery` | `...last-mile-delivery.events` | `routeId` |
 | `DeliveryAttempted` | `com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted` | `...last-mile-delivery.events` | `routeId` |
 | `StopEtaWindowAssigned` | `com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned` | `...last-mile-delivery.events` | `routeId` |
+| `PackageNotAttempted` | `com.retailnetwork.logistics.last-mile-delivery.route.PackageNotAttempted` | `...last-mile-delivery.events` | `routeId` |
 | `PackageInductionDeferred` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | `...last-mile-delivery.events` | tracking number |
 | `PackageReturnInitiated` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | `...last-mile-delivery.events` | tracking number |
 | `DeliveryPointFlagged` | `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` | `...last-mile-delivery.events` | the profile's `stopKey` |

@@ -51,6 +51,11 @@ type recordAttemptRequest struct {
 	At             time.Time `json:"at"`
 }
 
+type closeRouteRequest struct {
+	ClosedAt time.Time `json:"closedAt"`
+	Reason   string    `json:"reason"`
+}
+
 type contractPartnerRequest struct {
 	StationNodeID string `json:"stationNodeId"`
 	VanCapacity   int    `json:"vanCapacity"`

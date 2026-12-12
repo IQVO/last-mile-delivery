@@ -34,3 +34,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0018](./0018-delivery-point-flag-names-every-package-of-a-visit.md) | the delivery-point flag names every package of a failed visit (refines ADR 0014) | Accepted (2026-11-18) |
 | [0019](./0019-idempotency-replay-classes-a-retryable-refusal-is-not-stored.md) | idempotency replay classes (every problem type is FINAL, OUTCOME or RETRYABLE; a retryable refusal is not stored; supersedes the "4xx is stored" line of ADR 0010) | Accepted (2026-11-20) |
 | [0020](./0020-agent-authority-levels.md) | Agent authority levels on every MCP tool and A2A skill (AS-1; all five routes L1) | Accepted (2026-12-06) |
+| [0021](./0021-close-route-with-packages-unattempted.md) | CloseRoute ends a route with packages unattempted (CLOSED, PackageNotAttempted, re-induction without a failure; supersedes the last sentence of ADR 0002 A16) | Accepted (2026-12-12) |

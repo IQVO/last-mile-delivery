@@ -61,6 +61,25 @@ func TestRouteFromBuildsStopsAndAttempts(t *testing.T) {
 	}
 }
 
+func TestRouteFromLeavesNotAttemptedOutOfTheAttempts(t *testing.T) {
+	r, err := route.Restore(route.Snapshot{
+		ID: "route-1", WaveID: "wave-1", DSPID: "dsp-1", StationNodeID: "node-ds-01", State: route.StateClosed, Version: 4,
+		Stops: []route.Stop{{No: 1, TrackingNumbers: []string{"TRK-1"}}, {No: 2, TrackingNumbers: []string{"TRK-2"}}},
+		Attempts: []route.Attempt{
+			{TrackingNumber: "TRK-1", Outcome: route.OutcomeDelivered, At: t1},
+			{TrackingNumber: "TRK-2", Outcome: route.OutcomeNotAttempted, At: t1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := RouteFrom(r)
+	wantStops := []Stop{{StopNo: 1, TrackingNumbers: []string{"TRK-1"}, Outcome: "DELIVERED"}, {StopNo: 2, TrackingNumbers: []string{"TRK-2"}}}
+	if got.State != "CLOSED" || len(got.Attempts) != 1 || got.Attempts[0].TrackingNumber != "TRK-1" || !reflect.DeepEqual(got.Stops, wantStops) {
+		t.Fatalf("RouteFrom = %+v", got)
+	}
+}
+
 func TestPartnerAndHistoryViews(t *testing.T) {
 	p, err := partner.Contract(partner.NewPartner{ID: "dsp-1", StationNodeID: "node-ds-01", VanCapacity: 7})
 	if err != nil {

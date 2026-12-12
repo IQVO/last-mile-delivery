@@ -101,6 +101,15 @@ type inductionDeferredData struct {
 	AssignmentID   string `json:"assignmentId,omitempty"`
 }
 
+type notAttemptedData struct {
+	RouteID        string `json:"routeId"`
+	WaveID         string `json:"waveId"`
+	TrackingNumber string `json:"trackingNumber"`
+	StationNodeID  string `json:"stationNodeId"`
+	ClosedAt       string `json:"closedAt"`
+	Reason         string `json:"reason"`
+}
+
 type returnInitiatedData struct {
 	TrackingNumber string `json:"trackingNumber"`
 }
@@ -178,6 +187,9 @@ func ts(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
 // payloadFor maps one domain event to its wire payload and its stream.
 func payloadFor(ev shared.Event) (any, string, error) {
+	if data, stream, ok := routePayload(ev); ok {
+		return data, stream, nil
+	}
 	events := cloudevents.StreamEvents
 	switch e := ev.(type) {
 	case wave.DeliveryWaveScheduled:
@@ -193,18 +205,6 @@ func payloadFor(ev shared.Event) (any, string, error) {
 		return waveCostDeclaredData{WaveID: string(e.WaveID), CostPerStopCents: e.CostPerStopCents, DeclaredAt: ts(e.DeclaredAt)}, events, nil
 	case wave.WaveEmissionDeclared:
 		return waveEmissionDeclaredData{WaveID: string(e.WaveID), GCo2ePerStop: e.GCo2ePerStop, DeclaredAt: ts(e.DeclaredAt)}, events, nil
-	case route.RoutePlanned:
-		return routePlannedData{RouteID: string(e.RouteID), WaveID: string(e.WaveID), DSPID: string(e.DSPID), StopCount: e.StopCount}, cloudevents.StreamAnalytics, nil
-	case route.PackageOutForDelivery:
-		return outForDeliveryData{RouteID: string(e.RouteID), TrackingNumber: e.TrackingNumber, StationNodeID: e.StationNodeID, At: ts(e.At)}, events, nil
-	case route.PackagePickupOut:
-		return pickupOutData{RouteID: string(e.RouteID), TrackingNumber: e.TrackingNumber, StopKey: e.StopKey, StationNodeID: e.StationNodeID, At: ts(e.At)}, events, nil
-	case route.DeliveryAttempted:
-		return attemptedData{
-			RouteID: string(e.RouteID), TrackingNumber: e.TrackingNumber, Outcome: string(e.Outcome), OutcomeDetail: string(e.Detail), FailureReason: e.FailureReason, At: ts(e.At),
-		}, events, nil
-	case route.StopEtaWindowAssigned:
-		return stopEtaPayload(e), events, nil
 	case deliverypoint.DeliveryPointFlagged:
 		return pointFlaggedPayload(e), events, nil
 	case history.PackageInductionDeferred:
@@ -214,4 +214,30 @@ func payloadFor(ev shared.Event) (any, string, error) {
 	default:
 		return nil, "", fmt.Errorf("kafka encoder: %s is not a published event", ev.EventName())
 	}
+}
+
+// routePayload maps a Route event to its wire payload and its stream; ok is
+// false for an event of another aggregate.
+func routePayload(ev shared.Event) (data any, stream string, ok bool) {
+	events := cloudevents.StreamEvents
+	switch e := ev.(type) {
+	case route.RoutePlanned:
+		return routePlannedData{RouteID: string(e.RouteID), WaveID: string(e.WaveID), DSPID: string(e.DSPID), StopCount: e.StopCount}, cloudevents.StreamAnalytics, true
+	case route.PackageOutForDelivery:
+		return outForDeliveryData{RouteID: string(e.RouteID), TrackingNumber: e.TrackingNumber, StationNodeID: e.StationNodeID, At: ts(e.At)}, events, true
+	case route.PackagePickupOut:
+		return pickupOutData{RouteID: string(e.RouteID), TrackingNumber: e.TrackingNumber, StopKey: e.StopKey, StationNodeID: e.StationNodeID, At: ts(e.At)}, events, true
+	case route.DeliveryAttempted:
+		return attemptedData{
+			RouteID: string(e.RouteID), TrackingNumber: e.TrackingNumber, Outcome: string(e.Outcome), OutcomeDetail: string(e.Detail), FailureReason: e.FailureReason, At: ts(e.At),
+		}, events, true
+	case route.StopEtaWindowAssigned:
+		return stopEtaPayload(e), events, true
+	case route.PackageNotAttempted:
+		return notAttemptedData{
+			RouteID: string(e.RouteID), WaveID: string(e.WaveID), TrackingNumber: e.TrackingNumber, StationNodeID: e.StationNodeID,
+			ClosedAt: ts(e.ClosedAt), Reason: e.Reason,
+		}, events, true
+	}
+	return nil, "", false
 }

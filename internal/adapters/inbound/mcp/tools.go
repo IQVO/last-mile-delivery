@@ -226,10 +226,12 @@ func (d Deps) registerTools(server *mcp.Server) {
 
 	addTool(server, &mcp.Tool{
 		Name: "get_route",
-		Description: "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY or COMPLETED), " +
+		Description: "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY, COMPLETED or " +
+			"CLOSED; CLOSED is terminal, ADR 0021: the route was closed with packages never attempted), " +
 			"its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts " +
 			"(omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or " +
-			"FAILED, the optional outcomeDetail, failureReason, at). Read-only; an unknown route fails with not-found.",
+			"FAILED, the optional outcomeDetail, failureReason, at); a package without an attempt, such as one skipped " +
+			"by a close, is not listed. Read-only; an unknown route fails with not-found.",
 		Annotations: readOnly,
 		Meta:        authorityMeta(authorityL1),
 	}, d.getRoute)

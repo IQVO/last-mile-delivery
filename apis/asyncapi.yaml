@@ -50,8 +50,8 @@ info:
     WaveCostDeclared, PackageOutForDelivery, DeliveryAttempted,
     StopEtaWindowAssigned (ADR 0013), PackageReturnInitiated (events topic) and
     RoutePlanned (analytics topic)
-    into a separate analytical database; it acknowledges DeliveryPointFlagged
-    and PackageInductionDeferred without projecting them. It dedupes on the CloudEvents `id` in
+    into a separate analytical database; it acknowledges DeliveryPointFlagged,
+    PackageInductionDeferred and PackageNotAttempted without projecting them. It dedupes on the CloudEvents `id` in
     the same transaction as the projection, dead-letters only deterministic
     poison to `retailnetwork.last-mile-delivery.analytics.dlq` and retries
     transient failures without a bound. It reads no sibling's topic.
@@ -121,6 +121,8 @@ channels:
         $ref: "#/components/messages/DeliveryAttempted"
       StopEtaWindowAssigned:
         $ref: "#/components/messages/StopEtaWindowAssigned"
+      PackageNotAttempted:
+        $ref: "#/components/messages/PackageNotAttempted"
       PackageInductionDeferred:
         $ref: "#/components/messages/PackageInductionDeferred"
       PackageReturnInitiated:
@@ -195,6 +197,7 @@ operations:
       - $ref: "#/channels/lastMileEvents/messages/PackagePickupOut"
       - $ref: "#/channels/lastMileEvents/messages/DeliveryAttempted"
       - $ref: "#/channels/lastMileEvents/messages/StopEtaWindowAssigned"
+      - $ref: "#/channels/lastMileEvents/messages/PackageNotAttempted"
       - $ref: "#/channels/lastMileEvents/messages/PackageInductionDeferred"
       - $ref: "#/channels/lastMileEvents/messages/PackageReturnInitiated"
       - $ref: "#/channels/lastMileEvents/messages/DeliveryPointFlagged"
@@ -221,8 +224,8 @@ operations:
       Inbound adapter internal/adapters/inbound/kafka/analytics_consumer.go, run by
       cmd/lm-projector in the consumer group ANALYTICS_CONSUMER_GROUP (default
       last-mile-delivery-analytics), one reader over this topic and the analytics
-      topic. Dispatches on the full `type`; PackageInductionDeferred and
-      DeliveryPointFlagged are acknowledged without projection; any other type or a non-CloudEvents message is skipped
+      topic. Dispatches on the full `type`; PackageInductionDeferred,
+      DeliveryPointFlagged and PackageNotAttempted are acknowledged without projection; any other type or a non-CloudEvents message is skipped
       with a sampled warning; poison goes to
       retailnetwork.last-mile-delivery.analytics.dlq.
     tags:
@@ -575,6 +578,39 @@ components:
               outcome: FAILED
               failureReason: "recipient absent"
               at: "2026-10-24T14:19:30Z"
+
+    PackageNotAttempted:
+      name: PackageNotAttempted
+      title: Package not attempted
+      summary: A closed route left one of its packages without a delivery attempt.
+      x-no-consumer-reason: "No consumer yet - the fact is new; shipping-and-tracking may later record a returned-to-station scan from it. Until a consumer declares it, the package's next step is told by the events that already have readers: a next-wave induction or PackageInductionDeferred."
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.route.PackageNotAttempted`; subject = the routeId, key = the routeId (the key of DeliveryAttempted, so a route's facts stay ordered). Raised by CloseRoute (`POST /routes/{routeId}/closures`, ADR 0021), once per package of the route that has no attempt, in stop order, in the same transaction as the close. It is NOT a delivery attempt: DeliveryAttempted is not raised for these packages and its `outcome` vocabulary is unchanged; the package's failed-attempt count is not incremented and its delivery point gets no strike. In the same transaction the package is re-inducted onto the next eligible wave of the station (DeliveryWaveCapacityChanged when it opens a stop) or, with none, PackageInductionDeferred is raised. `closedAt` is the instant the dispatcher reports; `reason` is the dispatcher's free text (1-200 characters). The analytics projector acknowledges this type without projecting it."
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      tags:
+        - name: route
+      payload:
+        $ref: "#/components/schemas/PackageNotAttemptedEvent"
+      examples:
+        - name: packageNotAttempted
+          summary: One package a closed route never attempted.
+          payload:
+            specversion: "1.0"
+            id: "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+            source: "/retailnetwork/last-mile-delivery"
+            type: "com.retailnetwork.logistics.last-mile-delivery.route.PackageNotAttempted"
+            subject: "route-81c2"
+            time: "2026-10-24T19:05:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:last-mile-delivery:events:PackageNotAttempted:v1"
+            data:
+              routeId: "route-81c2"
+              waveId: "wave-3b9f"
+              trackingNumber: "TRK-000125"
+              stationNodeId: "node-ds-01"
+              closedAt: "2026-10-24T19:00:00Z"
+              reason: "van breakdown"
 
     StopEtaWindowAssigned:
       name: StopEtaWindowAssigned
@@ -957,6 +993,22 @@ components:
                 outcomeDetail: { type: string, enum: [NOT_HOME, ACCESS_PROBLEM, OTHER, SAFE_PLACE_USED], description: "Optional category reported by the driver client; omitted when not reported. FAILED carries NOT_HOME, ACCESS_PROBLEM or OTHER; DELIVERED carries SAFE_PLACE_USED." }
                 failureReason: { type: string, description: Present only when outcome is FAILED. }
                 at: { type: string, format: date-time, description: The instant of the attempt as reported by the driver app. }
+
+    PackageNotAttemptedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [routeId, waveId, trackingNumber, stationNodeId, closedAt, reason]
+              properties:
+                routeId: { type: string }
+                waveId: { type: string }
+                trackingNumber: { type: string }
+                stationNodeId: { type: string }
+                closedAt: { type: string, format: date-time, description: The closing instant as reported by the dispatcher. }
+                reason: { type: string, minLength: 1, maxLength: 200, description: The dispatcher's free-text reason for closing the route. }
 
     StopEtaWindowAssignedEvent:
       allOf:
