@@ -49,7 +49,7 @@ erDiagram
         text wave_id "by value, no FK"
         text dsp_id "by value, no FK"
         text station_node_id
-        text state "PLANNED, OUT_FOR_DELIVERY, COMPLETED"
+        text state "PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED (ADR 0021)"
         bigint version
     }
     route_stops {

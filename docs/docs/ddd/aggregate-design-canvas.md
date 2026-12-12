@@ -65,10 +65,12 @@ stateDiagram-v2
     [*] --> PLANNED: PlanRoute
     PLANNED --> OUT_FOR_DELIVERY: StartRoute
     OUT_FOR_DELIVERY --> COMPLETED: every package attempted
+    OUT_FOR_DELIVERY --> CLOSED: CloseRoute (ADR 0021)
     COMPLETED --> [*]
+    CLOSED --> [*]
 ```
 
-Source: `internal/domain/route/route.go` (`Plan`, `Start`, `RecordAttempt`, `Complete`).
+Source: `internal/domain/route/route.go` (`Plan`, `Start`, `RecordAttempt`, `Complete`), `internal/domain/route/route_close.go` (`Close`, [ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)).
 
 | Invariant | Enforced by |
 | --- | --- |
@@ -91,6 +93,7 @@ The van capacity belongs to another aggregate: `PlanRoute` reads the partner whe
 | `StartRoute` | `PLANNED` to `OUT_FOR_DELIVERY` | REST `POST /routes/{routeId}/starts` | `PackageOutForDelivery` per package, then `StopEtaWindowAssigned` per stop |
 | `RecordAttempt` | records the attempt | REST `POST /routes/{routeId}/attempts` | `DeliveryAttempted` |
 | `Complete` | `OUT_FOR_DELIVERY` to `COMPLETED` | inside `RecordAttempt` when the last package is attempted | none |
+| `CloseRoute` | `OUT_FOR_DELIVERY` to `CLOSED` (terminal; refused when every package already has an attempt); each package without an attempt gets the internal outcome `NOT_ATTEMPTED` and is re-inducted ([ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)) | REST `POST /routes/{routeId}/closures` | `PackageNotAttempted` per skipped package (plus `PackageInductionDeferred` when no later wave takes it) |
 
 **Neighbour reaction**: `shipping-and-tracking` turns `PackageOutForDelivery` and `DeliveryAttempted` into scans on its package journey and relays `StopEtaWindowAssigned` per tracking number.
 

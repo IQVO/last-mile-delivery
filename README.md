@@ -179,6 +179,7 @@ REST contract: [`apis/openapi.yaml`](apis/openapi.yaml) — 12 operations plus `
 | `GET` | `/routes/{routeId}` | One route |
 | `POST` | `/routes/{routeId}/starts` | Start out for delivery (Idempotency-Key) |
 | `POST` | `/routes/{routeId}/attempts` | Record one delivery attempt per package (Idempotency-Key) |
+| `POST` | `/routes/{routeId}/closures` | Close an `OUT_FOR_DELIVERY` route with packages never attempted: terminal `CLOSED`, the skipped packages are re-inducted ([ADR 0021](docs/adr/0021-close-route-with-packages-unattempted.md); Idempotency-Key) |
 | `POST` | `/partners` | Register a delivery service partner (Idempotency-Key) |
 | `POST` | `/partners/{dspId}/deactivations` | Deactivate a partner (Idempotency-Key) |
 
