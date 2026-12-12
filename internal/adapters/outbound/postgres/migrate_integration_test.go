@@ -4,6 +4,7 @@ package postgres_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -83,7 +84,7 @@ func TestMigrationsCreateTheC5Objects(t *testing.T) {
 	defer func() { _, _ = m.Close() }()
 	// 0008 (the induction kind) is the ceiling now: stepping back four
 	// times crosses it, 0007, 0006 and 0005 together.
-	if err := m.Steps(-4); err != nil || exists(table) || !exists(column) {
+	if err := m.Steps(-5); err != nil || exists(table) || !exists(column) {
 		t.Fatalf("0008+0007+0006+0005 down: err=%v, the table must go and the column stay", err)
 	}
 	if err := m.Steps(-1); err != nil || exists(column) {
@@ -119,7 +120,7 @@ func TestMigrationsCreateTheC4AreaMode(t *testing.T) {
 	defer func() { _, _ = m.Close() }()
 	// three steps back cross 0008 (the induction kind), 0007 (the wave stop
 	// emission) and 0006 together.
-	if err := m.Steps(-3); err != nil {
+	if err := m.Steps(-4); err != nil {
 		t.Fatalf("0008+0007+0006 down: %v", err)
 	}
 	if err := pool.QueryRow(context.Background(), column).Scan(&n); err != nil || n != 0 {
@@ -157,7 +158,7 @@ func TestMigrationsCreateTheC9WaveEmission(t *testing.T) {
 	}
 	defer func() { _, _ = m.Close() }()
 	// two steps back cross 0008 (the induction kind) before 0007.
-	if err := m.Steps(-2); err != nil {
+	if err := m.Steps(-3); err != nil {
 		t.Fatalf("0008+0007 down: %v", err)
 	}
 	if err := pool.QueryRow(context.Background(), column).Scan(&n); err != nil || n != 0 {
@@ -208,7 +209,7 @@ func TestMigrationsCreateTheC8InductionKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = m.Close() }()
-	if err := m.Steps(-1); err != nil {
+	if err := m.Steps(-2); err != nil {
 		t.Fatalf("0008 down: %v", err)
 	}
 	if err := pool.QueryRow(context.Background(), column).Scan(&n); err != nil || n != 0 {
@@ -219,5 +220,65 @@ func TestMigrationsCreateTheC8InductionKind(t *testing.T) {
 	}
 	if err := pool.QueryRow(context.Background(), column).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("up again must restore the column: n=%d err=%v", n, err)
+	}
+}
+
+// TestMigrationsAllowAClosedRoute proves migration 0009 (route state CLOSED,
+// attempt outcomes COLLECTED and NOT_ATTEMPTED) is applied and reversed
+// (ADR 0021).
+func TestMigrationsAllowAClosedRoute(t *testing.T) {
+	url := pgtest.URL(t)
+	ctx := context.Background()
+	pool, err := adapter.NewPool(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	insertRoute := func(id, state string) error {
+		_, err := pool.Exec(ctx, `INSERT INTO routes (route_id, wave_id, dsp_id, station_node_id, state, version) VALUES ($1, 'wave-c', 'dsp-c', 'node-ds-01', $2, 1)`, id, state)
+		return err
+	}
+	insertAttempt := func(id, outcome string, position int) error {
+		_, err := pool.Exec(ctx, `INSERT INTO route_attempts (route_id, tracking_number, outcome, attempted_at, position) VALUES ($1, $2, $3, '2026-10-24 19:00:00Z', $4)`,
+			id, fmt.Sprintf("TRK-%d", position), outcome, position)
+		return err
+	}
+	if err := insertRoute("route-c", "CLOSED"); err != nil {
+		t.Fatalf("a CLOSED route must fit the state check: %v", err)
+	}
+	for i, outcome := range []string{"NOT_ATTEMPTED", "COLLECTED", "DELIVERED"} {
+		if err := insertAttempt("route-c", outcome, i); err != nil {
+			t.Fatalf("outcome %s must fit the outcome check: %v", outcome, err)
+		}
+	}
+	if err := insertRoute("route-x", "SKIPPED"); err == nil {
+		t.Fatal("an unknown route state must be refused")
+	}
+	if err := insertAttempt("route-c", "LOST", 9); err == nil {
+		t.Fatal("an unknown outcome must be refused")
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM route_attempts WHERE route_id = 'route-c'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM routes WHERE route_id = 'route-c'`); err != nil {
+		t.Fatal(err)
+	}
+	src, err := iofs.New(adapter.MigrationsFS(), "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := migrate.NewWithSourceInstance("iofs", src, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = m.Close() }()
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("0009 down: %v", err)
+	}
+	if err := insertRoute("route-d", "CLOSED"); err == nil {
+		t.Fatal("0009 down must restore the narrower state check")
+	}
+	if err := m.Up(); err != nil {
+		t.Fatalf("up again: %v", err)
 	}
 }

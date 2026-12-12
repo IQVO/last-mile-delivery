@@ -100,10 +100,11 @@ func (r *RouteRepository) PackagesInWave(ctx context.Context, id wave.ID) ([]str
 	return out, rows.Err()
 }
 
-// CountUncompleted returns how many routes of the wave are not COMPLETED.
+// CountUncompleted returns how many routes of the wave are neither COMPLETED
+// nor CLOSED (ADR 0021).
 func (r *RouteRepository) CountUncompleted(ctx context.Context, id wave.ID) (int, error) {
 	var n int
-	err := queryFor(ctx, r.pool).QueryRow(ctx, `SELECT count(*) FROM routes WHERE wave_id = $1 AND state <> 'COMPLETED'`, string(id)).Scan(&n)
+	err := queryFor(ctx, r.pool).QueryRow(ctx, `SELECT count(*) FROM routes WHERE wave_id = $1 AND state NOT IN ('COMPLETED', 'CLOSED')`, string(id)).Scan(&n)
 	return n, err
 }
 
