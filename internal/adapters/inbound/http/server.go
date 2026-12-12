@@ -30,6 +30,7 @@ type Server struct {
 	PlanRoute           *usecases.PlanRoute
 	StartRoute          *usecases.StartRoute
 	RecordAttempt       *usecases.RecordAttempt
+	CloseRoute          *usecases.CloseRoute
 	GetRoute            *usecases.GetRoute
 	ContractPartner     *usecases.ContractPartner
 	DeactivatePartner   *usecases.DeactivatePartner
@@ -105,6 +106,7 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 		r.Post("/routes", s.handlePlanRoute)
 		r.Post("/routes/{routeId}/starts", s.handleStartRoute)
 		r.Post("/routes/{routeId}/attempts", s.handleRecordAttempt)
+		r.Post("/routes/{routeId}/closures", s.handleCloseRoute)
 		r.Post("/partners", s.handleContractPartner)
 		r.Post("/partners/{dspId}/deactivations", s.handleDeactivatePartner)
 	})
