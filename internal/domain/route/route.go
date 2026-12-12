@@ -1,9 +1,10 @@
 // Package route is the Route aggregate: one delivery service partner's van route
 // within one wave, as ordered stops, and the delivery attempts recorded on it.
 //
-// States: PLANNED, OUT_FOR_DELIVERY, COMPLETED; transitions PLANNED ->
-// OUT_FOR_DELIVERY (StartRoute) and OUT_FOR_DELIVERY -> COMPLETED
-// (CompleteRoute). RecordAttempt keeps OUT_FOR_DELIVERY. Invariants: stops <= the
+// States: PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED; transitions PLANNED ->
+// OUT_FOR_DELIVERY (StartRoute), OUT_FOR_DELIVERY -> COMPLETED (CompleteRoute)
+// and OUT_FOR_DELIVERY -> CLOSED (CloseRoute, ADR 0021: the packages without an
+// attempt are marked NOT_ATTEMPTED). RecordAttempt keeps OUT_FOR_DELIVERY. Invariants: stops <= the
 // partner's van capacity (ErrRouteOverCapacity); an attempt is recorded only on an
 // OUT_FOR_DELIVERY route (ErrRouteNotStarted); a package is delivered at most once
 // (ErrAlreadyDelivered). Gap Register G34 adds: a route holds only packages
@@ -54,16 +55,19 @@ type ID string
 // State is the lifecycle state of a route.
 type State string
 
-// The three route states of the model.
+// The three route states of the model, plus CLOSED (ADR 0021).
 const (
 	StatePlanned        State = "PLANNED"
 	StateOutForDelivery State = "OUT_FOR_DELIVERY"
 	StateCompleted      State = "COMPLETED"
+	// StateClosed: terminal; the route was closed with packages the driver
+	// never attempted (ADR 0021). It is not COMPLETED.
+	StateClosed State = "CLOSED"
 )
 
-// Valid reports whether s is one of the three states.
+// Valid reports whether s is one of the four states.
 func (s State) Valid() bool {
-	return s == StatePlanned || s == StateOutForDelivery || s == StateCompleted
+	return s == StatePlanned || s == StateOutForDelivery || s == StateCompleted || s == StateClosed
 }
 
 // Outcome is the result of a delivery attempt.
@@ -78,10 +82,20 @@ const (
 	OutcomeCollected Outcome = "COLLECTED"
 )
 
-// Valid reports whether o is DELIVERED, FAILED or COLLECTED.
+// OutcomeNotAttempted is internal: CloseRoute writes it for a package the
+// driver never attempted (ADR 0021). A driver can not report it and no
+// DeliveryAttempted carries it.
+const OutcomeNotAttempted Outcome = "NOT_ATTEMPTED"
+
+// Valid reports whether o is DELIVERED, FAILED or COLLECTED: the outcomes a
+// driver reports.
 func (o Outcome) Valid() bool {
 	return o == OutcomeDelivered || o == OutcomeFailed || o == OutcomeCollected
 }
+
+// Stored reports whether o may be stored on an attempt: a reportable outcome
+// or NOT_ATTEMPTED.
+func (o Outcome) Stored() bool { return o.Valid() || o == OutcomeNotAttempted }
 
 // MaxFailureReason is the longest accepted failure reason in characters.
 const MaxFailureReason = 200
@@ -221,9 +235,16 @@ func checkAttempt(trackingNumber string, kind wave.Kind, outcome Outcome, detail
 // checkPersistedAttempt re-validates a stored attempt: every rule of
 // checkAttempt except the induction-kind rule, which only the wave knows at
 // write time — a stored COLLECTED was kind-checked when it was recorded
-// (ADR 0017).
+// (ADR 0017). A NOT_ATTEMPTED attempt carries neither detail nor reason
+// (ADR 0021).
 func checkPersistedAttempt(trackingNumber string, outcome Outcome, detail Detail, reason string, at time.Time) error {
-	return checkAttempt(trackingNumber, wave.KindPickup, outcome, detail, reason, at)
+	if outcome != OutcomeNotAttempted {
+		return checkAttempt(trackingNumber, wave.KindPickup, outcome, detail, reason, at)
+	}
+	if !shared.ValidID(trackingNumber) || at.IsZero() || detail != "" || reason != "" {
+		return fmt.Errorf("NOT_ATTEMPTED attempt of %q needs a valid id and an instant, and carries no detail or reason", trackingNumber)
+	}
+	return nil
 }
 
 // Complete moves OUT_FOR_DELIVERY to COMPLETED once every package has an

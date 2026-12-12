@@ -96,6 +96,23 @@ func TestAnalyticsConsumerAcknowledgesDeliveryPointFlaggedSilently(t *testing.T)
 	}
 }
 
+// A closed route's PackageNotAttempted is not an attempt: the projection never
+// reads it, so the route keeps a package without an attempt and is never
+// counted COMPLETED (ADR 0021).
+func TestAnalyticsConsumerAcknowledgesPackageNotAttemptedSilently(t *testing.T) {
+	warns := &warnCounter{}
+	p, dlq := &fakeProjection{}, &analyticsDLQ{}
+	c := analyticsConsumer(p, dlq, slog.New(warns))
+	data := map[string]any{"routeId": "r1", "waveId": "w1", "trackingNumber": "T1", "stationNodeId": "s1", "closedAt": "2026-10-24T15:00:00Z", "reason": "van broke down"}
+	msg := kafkago.Message{Value: ownEvent(t, entityRoute, "PackageNotAttempted", "r1", data)}
+	if err := c.HandleMessage(context.Background(), msg); err != nil {
+		t.Fatal(err)
+	}
+	if warns.warns != 0 || len(p.events) != 0 || len(dlq.msgs) != 0 {
+		t.Fatalf("warns=%d applied=%d dlq=%d, want all zero", warns.warns, len(p.events), len(dlq.msgs))
+	}
+}
+
 func TestSkipWarnInterval(t *testing.T) {
 	if skipWarnEvery() != time.Minute {
 		t.Fatalf("skipWarnEvery = %v", skipWarnEvery())

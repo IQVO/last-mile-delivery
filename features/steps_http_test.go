@@ -48,7 +48,8 @@ func (h *httpWorld) reset(w *world) {
 		ScheduleWave: usecases.NewScheduleWave(w.deps), CloseInduction: usecases.NewCloseInduction(w.deps), DispatchWave: usecases.NewDispatchWave(w.deps),
 		CancelWave: usecases.NewCancelWave(w.deps), DeclareWaveCost: usecases.NewDeclareWaveCost(w.deps), ListWaves: usecases.NewListWaves(w.deps), GetWaveStops: usecases.NewGetWaveStops(w.deps),
 		PlanRoute: usecases.NewPlanRoute(w.deps), StartRoute: usecases.NewStartRoute(w.deps), RecordAttempt: usecases.NewRecordAttempt(w.deps),
-		GetRoute: usecases.NewGetRoute(w.deps), ContractPartner: usecases.NewContractPartner(w.deps), DeactivatePartner: usecases.NewDeactivatePartner(w.deps),
+		CloseRoute: usecases.NewCloseRoute(w.deps),
+		GetRoute:   usecases.NewGetRoute(w.deps), ContractPartner: usecases.NewContractPartner(w.deps), DeactivatePartner: usecases.NewDeactivatePartner(w.deps),
 		Idempotency: handler.RequireIdempotencyKey(h.idem),
 	}, nil, "")
 }
