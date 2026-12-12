@@ -3,7 +3,7 @@ Feature: Route rules taken from the documentation
   aggregate design canvas (Route), the domain events (StopEtaWindowAssigned,
   DeliveryAttempted) and ADR 0002 (A12 to A19): van capacity at the boundary, what
   a route may hold, the start events and the ETA window arithmetic, the attempt
-  rules and what RetryNextWave does after a failure.
+  rules, what RetryNextWave does after a failure and CloseRoute (ADR 0021).
 
   Background:
     Given a delivery station "node-ds-01"
@@ -469,3 +469,38 @@ Feature: Route rules taken from the documentation
     When the package "TRK-1" arrives at the station
     Then the package "TRK-1" is "RETURN_INITIATED"
     And wave "wave-2" holds 0 packages
+
+  # --- CloseRoute (ADR 0021) ---
+
+  Scenario: A driver who skips a package closes the route; the package goes to the next wave and the wave completes
+    Given a wave "wave-2" with its cutoff in 48 hours and capacity 5
+    And a started route "route-1" with the packages "TRK-1" and "TRK-2"
+    And on route "route-1" the driver records "TRK-1" as delivered
+    When the client posts to "/routes/route-1/closures" with a fresh key and body:
+      """
+      {"closedAt":"2026-10-24T15:00:00Z","reason":"van broke down"}
+      """
+    Then the response is 200
+    And the response field "state" is "CLOSED"
+    And route "route-1" is "CLOSED"
+    And the package "TRK-2" is inducted in wave "wave-2"
+    And the package "TRK-2" is "INDUCTED"
+    And the package "TRK-2" failed 0 times
+    And exactly 1 "PackageNotAttempted" event was published
+    And exactly 0 "PackageInductionDeferred" events were published
+    And wave "wave-1" is "COMPLETED"
+
+  Scenario: A skipped package finding no next wave waits at the station when the route is closed
+    Given a started route "route-1" with the packages "TRK-1" and "TRK-2"
+    When the client posts to "/routes/route-1/closures" with a fresh key and body:
+      """
+      {"closedAt":"2026-10-24T15:00:00Z","reason":"van broke down"}
+      """
+    Then the response is 200
+    And route "route-1" is "CLOSED"
+    And the package "TRK-1" waits at the station
+    And the package "TRK-2" waits at the station
+    And the package "TRK-1" failed 0 times
+    And exactly 2 "PackageNotAttempted" events were published
+    And exactly 2 "PackageInductionDeferred" events were published
+    And wave "wave-1" is "COMPLETED"
