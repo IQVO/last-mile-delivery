@@ -24,7 +24,7 @@ Source: `internal/application/usecases/{waves,routes,partners,induct,consumers,q
 | `RecordAttempt` | `Route` + `PackageAttemptHistory` (+ wave, completion) | DSP driver app | REST `POST /routes/{routeId}/attempts` |
 | `CloseRoute` | `Route` (to `CLOSED`) + `PackageAttemptHistory` (re-induction, + wave, completion) | DSP driver app | REST `POST /routes/{routeId}/closures` ([ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)) |
 | `ContractPartner` | `DeliveryServicePartner` | station planner | REST `POST /partners` |
-| `DeactivatePartner` | `DeliveryServicePartner` | station planner | REST `POST /partners/{dspId}/deactivations` |
+| `DeactivatePartner` | `DeliveryServicePartner` + `Route` (PLANNED to `RELEASED`, + re-induction, wave completion; [ADR 0022](/docs/adr/0022-partner-deactivation-releases-planned-routes)) | station planner | REST `POST /partners/{dspId}/deactivations` |
 | `InductOnArrival` (policy) | `PackageAttemptHistory`, `DeliveryWave` | `LoadArrived` | Kafka consumer `linehaul` |
 | `ApplyNodeRegistered`, `ApplyServiceAreaAssigned` | read models `rm_stations`, `rm_station_service_areas` | `NodeRegistered`, `ServiceAreaAssigned` | Kafka consumer `node-topology` |
 | `ApplyLabelIssued` | read model `rm_package_stops` | `LabelIssued` | Kafka consumer `shipping` |
@@ -120,7 +120,8 @@ Every problem type declares a replay class (ADR 0019): a `FINAL` refusal is stor
 ## ContractPartner and DeactivatePartner
 
 - `ContractPartner` (`POST /partners`): the station must be known (`unknown-station`), `vanCapacity > 0` (`invalid-van-capacity`); saves an `ACTIVE` partner. No event.
-- `DeactivatePartner` (`POST /partners/{dspId}/deactivations`, G34): `ACTIVE` to `INACTIVE`; an inactive partner cannot be given a new route (`partner-inactive`). No event.
+- `DeactivatePartner` (`POST /partners/{dspId}/deactivations`, G34, [ADR 0022](/docs/adr/0022-partner-deactivation-releases-planned-routes)): `ACTIVE` to `INACTIVE`; an inactive partner cannot be given a new route (`partner-inactive`). In the same transaction every `PLANNED` route of the partner (at most 100, each row taken with `FOR UPDATE SKIP LOCKED`) becomes `RELEASED` and raises `RouteReleased`: in an `INDUCTION_CLOSED` wave its packages return to the planning pool, in a `DISPATCHED` wave they are re-inducted or deferred and the wave completes when no route is left. Routes `OUT_FOR_DELIVERY` are untouched; released, skipped and untouched route ids are logged at INFO.
+- `ReleaseRoutesOfInactivePartners` (heal pass, `cmd/api`, every minute, at most 100 routes, one transaction per route, rotating cursor): releases the `PLANNED` routes of `INACTIVE` partners a deactivation skipped or left beyond its batch (ADR 0022).
 
 ## InductOnArrival (policy, consumer `linehaul`)
 

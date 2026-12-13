@@ -19,8 +19,9 @@ assumption the model left open are in `docs/adr/0002-aggregates-and-invariants.m
   `stopKey` shipping-and-tracking derives at label time (`LabelIssued`). No address,
   name or any PII is ever held or published; a package is identified by tracking number.
 - **Route** — one DSP van run over the stops of a dispatched wave; state PLANNED,
-  OUT_FOR_DELIVERY, COMPLETED, or CLOSED (terminal: closed with skipped packages, which are
-  re-inducted without a failure count; ADR 0021). Outcomes are per package; a stop's outcome is derived.
+  OUT_FOR_DELIVERY, COMPLETED, CLOSED (terminal: closed with skipped packages, which are
+  re-inducted without a failure count; ADR 0021) or RELEASED (terminal: a PLANNED route of a
+  deactivated partner, holding no package any more; ADR 0022). Outcomes are per package; a stop's outcome is derived.
 - **DeliveryServicePartner (DSP)** — a van operator of one station with a van
   capacity (stops per route); ACTIVE or INACTIVE.
 - **PackageAttemptHistory** — per tracking number: failed attempts (max 3), status
