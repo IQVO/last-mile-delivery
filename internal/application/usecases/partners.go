@@ -42,19 +42,9 @@ type DeactivatePartner struct{ writer }
 // NewDeactivatePartner builds the use case.
 func NewDeactivatePartner(d Deps) *DeactivatePartner { return &DeactivatePartner{writer{d}} }
 
-// Execute moves the partner ACTIVE to INACTIVE.
+// Execute moves the partner ACTIVE to INACTIVE and releases its PLANNED
+// routes (Deactivate, ADR 0022), returning the partner only.
 func (uc *DeactivatePartner) Execute(ctx context.Context, id partner.ID) (views.Partner, error) {
-	return transact(ctx, uc.UoW, func(ctx context.Context) (views.Partner, error) {
-		p, err := uc.Partners.Get(ctx, id)
-		if err != nil {
-			return views.Partner{}, err
-		}
-		if err := p.Deactivate(); err != nil {
-			return views.Partner{}, err
-		}
-		if err := uc.Partners.Save(ctx, p); err != nil {
-			return views.Partner{}, err
-		}
-		return views.PartnerFrom(p), nil
-	})
+	v, _, err := uc.Deactivate(ctx, id)
+	return v, err
 }

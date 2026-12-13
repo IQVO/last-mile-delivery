@@ -43,14 +43,27 @@ type RouteRepository interface {
 	// Get returns the route, or ErrNotFound.
 	Get(ctx context.Context, id route.ID) (*route.Route, error)
 	// PackagesInWave returns every tracking number held by any route of the
-	// wave (empty when none), ordered ascending.
+	// wave that is not RELEASED (empty when none), ordered ascending: a
+	// released route holds no package (ADR 0022).
 	PackagesInWave(ctx context.Context, id wave.ID) ([]string, error)
 	// CountUncompleted returns how many routes of the wave are neither
-	// COMPLETED nor CLOSED (ADR 0021).
+	// COMPLETED, CLOSED (ADR 0021) nor RELEASED (ADR 0022).
 	CountUncompleted(ctx context.Context, id wave.ID) (int, error)
 	// Save persists the route under the concurrency rule of the package
 	// comment; an adapter appends the attempts not stored yet.
 	Save(ctx context.Context, r *route.Route) error
+	// ListOfPartner returns at most limit ids of the partner's routes in the
+	// state, ordered by routeId ascending (empty when none).
+	ListOfPartner(ctx context.Context, dsp partner.ID, state route.State, limit int) ([]route.ID, error)
+	// ListPlannedOfInactivePartners returns at most limit ids of PLANNED
+	// routes whose partner is INACTIVE and whose routeId sorts after the
+	// cursor ("" = from the start), ascending (ADR 0022 heal pass).
+	ListPlannedOfInactivePartners(ctx context.Context, after route.ID, limit int) ([]route.ID, error)
+	// TryLock takes the route's row lock for the current unit of work without
+	// waiting (FOR UPDATE SKIP LOCKED): false means another writer holds it,
+	// so a batch writer skips the row and a later pass takes it (ADR 0022).
+	// A missing route is ErrNotFound.
+	TryLock(ctx context.Context, id route.ID) (bool, error)
 }
 
 // PartnerRepository persists DeliveryServicePartner aggregates.

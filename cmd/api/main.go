@@ -88,8 +88,9 @@ func run(ctx context.Context) error {
 	}
 	consumers, closeConsumers := startConsumers(ad, rt, logger)
 	purge, closePurge := startIdempotencyPurge(ad.idempotency, logger)
+	heal, closeHeal := startReleaseHeal(ad.deps, logger)
 	relay, closeRelay := startOutboxRelay(ad.outboxStore, rt.brokers, logger)
-	return serveUntilSignal(ctx, logger, httpServer, readiness, append(consumers, purge), func() { closePurge(); closeConsumers() }, relay, closeRelay)
+	return serveUntilSignal(ctx, logger, httpServer, readiness, append(consumers, purge, heal), func() { closeHeal(); closePurge(); closeConsumers() }, relay, closeRelay)
 }
 
 // worker is a started background loop and the channel closed once it returned.
