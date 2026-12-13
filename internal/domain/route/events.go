@@ -132,7 +132,29 @@ func (PackageNotAttempted) Entity() string { return entity }
 // SubjectID returns the routeId.
 func (e PackageNotAttempted) SubjectID() string { return string(e.RouteID) }
 
+// RouteReleased is raised by Release (ADR 0022): a PLANNED route was released
+// before the van left, so none of its packages is held by it any more.
+type RouteReleased struct {
+	shared.Header
+	RouteID         ID
+	WaveID          wave.ID
+	DSPID           partner.ID
+	StationNodeID   string
+	TrackingNumbers []string
+	Reason          ReleaseReason
+}
+
+// EventName returns "RouteReleased".
+func (RouteReleased) EventName() string { return "RouteReleased" }
+
+// Entity returns "route".
+func (RouteReleased) Entity() string { return entity }
+
+// SubjectID returns the routeId.
+func (e RouteReleased) SubjectID() string { return string(e.RouteID) }
+
 var (
+	_ shared.Event = RouteReleased{}
 	_ shared.Event = PackageNotAttempted{}
 	_ shared.Event = RoutePlanned{}
 	_ shared.Event = PackageOutForDelivery{}
