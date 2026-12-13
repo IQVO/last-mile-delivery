@@ -13,7 +13,7 @@ sidebar_position: 3
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | Collector OTLP/gRPC endpoint, `host:port` or URL. In the kind cluster the chart sets `otel-collector.observability.svc.cluster.local:4317`. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | Collector OTLP/gRPC endpoint, `host:port` or URL. In the k3s cluster the chart sets `otel-collector.observability.svc.cluster.local:4317`. |
 | `OTEL_SERVICE_NAME` | `last-mile-delivery` (`-mcp`, `-a2a` for those binaries) | `service.name`; also the Loki `app` label source. |
 | `SERVICE_VERSION` | `dev` | `service.version`. |
 | `ENVIRONMENT` | `local` | `deployment.environment.name`. |
