@@ -206,6 +206,10 @@ func (w writer) updateHistory(ctx context.Context, r *route.Route, cmd RecordAtt
 		if err != nil {
 			return nil, err
 		}
+		// Next waves in one ordered lock before the placement (ADR 0022).
+		if err := w.Waves.LockOpen(ctx, r.StationNodeID(), cmd.At); err != nil {
+			return nil, err
+		}
 		id, evs, err := w.place(ctx, r.StationNodeID(), cmd.TrackingNumber, stopKey, cmd.At)
 		if err != nil {
 			return nil, err

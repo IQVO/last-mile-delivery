@@ -123,6 +123,10 @@ func (uc *DispatchWave) Execute(ctx context.Context, id wave.ID) (views.Wave, er
 // reinductLeftovers moves the packages inducted in the wave that no route of it
 // holds onto the next wave.
 func (w writer) reinductLeftovers(ctx context.Context, wv *wave.DeliveryWave) error {
+	// Next waves in one ordered lock, before the first placement (ADR 0022).
+	if err := w.Waves.LockOpen(ctx, wv.StationNodeID(), w.now()); err != nil {
+		return err
+	}
 	routed, err := w.Routes.PackagesInWave(ctx, wv.ID())
 	if err != nil {
 		return err
@@ -160,6 +164,21 @@ func (w writer) refuseInactivePartner(ctx context.Context, r *route.Route) error
 		return fmt.Errorf("%w: StartRoute of route %s needs partner %s ACTIVE but it is %s", route.ErrPartnerInactive, r.ID(), p.ID(), p.State())
 	}
 	return nil
+}
+
+// lockOwnAndNextOpen locks, in one ordered statement, the station's OPEN
+// waves from the given wave's cutoff on (the wave itself included while it
+// is OPEN) and every one a placement can pick now.
+func (w writer) lockOwnAndNextOpen(ctx context.Context, id wave.ID) error {
+	wv, err := w.Waves.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	after := w.now()
+	if own := wv.InductCutoffAt().Add(-time.Nanosecond); own.Before(after) {
+		after = own
+	}
+	return w.Waves.LockOpen(ctx, wv.StationNodeID(), after)
 }
 
 // lockedRoute loads a route with its wave for a writer that may complete the
@@ -278,6 +297,11 @@ func NewCancelWave(d Deps) *CancelWave { return &CancelWave{writer{d}} }
 // holds onto the next eligible wave (G17); a package no wave takes is deferred.
 func (uc *CancelWave) Execute(ctx context.Context, cmd CancelWaveCommand) (views.Wave, error) {
 	return transact(ctx, uc.UoW, func(ctx context.Context) (views.Wave, error) {
+		// Its own OPEN wave and the next ones in one ordered lock, before
+		// the cancel writes anything (ADR 0022).
+		if err := uc.lockOwnAndNextOpen(ctx, cmd.WaveID); err != nil {
+			return views.Wave{}, err
+		}
 		wv, err := uc.mutateWave(ctx, cmd.WaveID, func(w *wave.DeliveryWave) ([]shared.Event, error) {
 			return w.Cancel(cmd.Reason, uc.now())
 		})

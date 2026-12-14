@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/claudioed/last-mile-delivery/internal/application/ports"
 	"github.com/claudioed/last-mile-delivery/internal/domain/wave"
@@ -37,4 +39,19 @@ func (r *WaveRepository) Lock(ctx context.Context, id wave.ID) error {
 	var got string
 	err := queryFor(ctx, r.pool).QueryRow(ctx, `SELECT wave_id FROM delivery_waves WHERE wave_id = $1 FOR UPDATE`, string(id)).Scan(&got)
 	return missOr(err)
+}
+
+// LockOpen locks the station's OPEN waves with a cutoff after the instant, in
+// (induct_cutoff_at, wave_id) order, in one statement.
+func (r *WaveRepository) LockOpen(ctx context.Context, station string, after time.Time) error {
+	rows, err := queryFor(ctx, r.pool).Query(ctx, `SELECT wave_id FROM delivery_waves
+		WHERE station_node_id = $1 AND state = 'OPEN' AND induct_cutoff_at > $2
+		ORDER BY induct_cutoff_at, wave_id FOR UPDATE`, station, after)
+	if err != nil {
+		return fmt.Errorf("lock open waves: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+	}
+	return rows.Err()
 }

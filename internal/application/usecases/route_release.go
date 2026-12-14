@@ -90,6 +90,10 @@ func (w writer) lockForRelease(ctx context.Context, id route.ID) (*route.Route, 
 }
 
 func (w writer) reinductReleased(ctx context.Context, wv *wave.DeliveryWave, r *route.Route) ([]shared.Event, error) {
+	// Next waves in one ordered lock, before the first placement (ADR 0022).
+	if err := w.Waves.LockOpen(ctx, r.StationNodeID(), w.now()); err != nil {
+		return nil, err
+	}
 	var events []shared.Event
 	for _, tn := range r.Packages() {
 		in, ok := wv.Induction(tn)

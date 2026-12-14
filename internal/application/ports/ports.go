@@ -47,6 +47,13 @@ type WaveRepository interface {
 	// holds the wave before it reads them (ADR 0022). A missing wave is
 	// ErrNotFound.
 	Lock(ctx context.Context, id wave.ID) error
+	// LockOpen takes, in one statement and in (inductCutoffAt, waveId)
+	// order, the row locks of every OPEN wave of the station whose cutoff is
+	// after the instant, waiting for them. A writer that re-inducts packages
+	// onto next waves calls it once, after its own wave and before its first
+	// placement, so every such writer takes next-wave rows in one global
+	// order (ADR 0022).
+	LockOpen(ctx context.Context, station string, after time.Time) error
 }
 
 // RouteRepository persists Route aggregates with their stops and attempts.

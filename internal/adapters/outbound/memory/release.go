@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/claudioed/last-mile-delivery/internal/application/ports"
 	"github.com/claudioed/last-mile-delivery/internal/domain/partner"
@@ -72,3 +73,6 @@ func (r *WaveRepository) Lock(ctx context.Context, id wave.ID) error {
 	}
 	return nil
 }
+
+// LockOpen is a no-op: the store serialises every unit of work.
+func (r *WaveRepository) LockOpen(context.Context, string, time.Time) error { return nil }

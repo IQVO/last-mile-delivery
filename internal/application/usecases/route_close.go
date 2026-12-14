@@ -43,6 +43,10 @@ func (uc *CloseRoute) Execute(ctx context.Context, cmd CloseRouteCommand) (views
 		if err := uc.Routes.Save(ctx, r); err != nil {
 			return views.Route{}, err
 		}
+		// Next waves in one ordered lock, before the first placement.
+		if err := uc.Waves.LockOpen(ctx, r.StationNodeID(), uc.now()); err != nil {
+			return views.Route{}, err
+		}
 		for _, tn := range r.NotAttempted() {
 			in, ok := wv.Induction(tn)
 			if !ok {
