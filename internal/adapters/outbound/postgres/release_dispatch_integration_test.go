@@ -4,6 +4,7 @@ package postgres_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -114,9 +115,12 @@ func TestReleaseDuringDispatchLeavesNoPackageStranded(t *testing.T) {
 		dispatched <- err
 	}()
 	waitFor(t, read, "dispatch never read the routed packages")
-	_, _, err := usecases.NewDeactivatePartner(d).Deactivate(ctx, "dsp-1")
+	_, out, err := usecases.NewDeactivatePartner(d).Deactivate(ctx, "dsp-1")
 	close(resume)
 	must(t, err)
+	if !reflect.DeepEqual(out.Skipped, []route.ID{"route-1"}) || len(out.Released) != 0 || len(out.Untouched) != 0 {
+		t.Fatalf("outcome %+v, want route-1 skipped: its wave is held by the dispatch", out)
+	}
 	must(t, <-dispatched)
 	noPackageStranded(t, d)
 }
