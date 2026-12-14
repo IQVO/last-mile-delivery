@@ -432,7 +432,9 @@ paths:
       summary: Start a route (StartRoute)
       description: >-
         PLANNED to OUT_FOR_DELIVERY; the route's wave must be DISPATCHED
-        (illegal-transition otherwise). Publishes one PackageOutForDelivery per
+        (illegal-transition otherwise) and its partner ACTIVE (409
+        partner-inactive otherwise: a PLANNED route of a deactivated partner
+        waits for its release, ADR 0022). Publishes one PackageOutForDelivery per
         tracking number on the route.
       parameters:
         - $ref: '#/components/parameters/RouteId'

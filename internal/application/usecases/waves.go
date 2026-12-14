@@ -2,9 +2,12 @@ package usecases
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/claudioed/last-mile-delivery/internal/application/views"
+	"github.com/claudioed/last-mile-delivery/internal/domain/partner"
+	"github.com/claudioed/last-mile-delivery/internal/domain/route"
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
 	"github.com/claudioed/last-mile-delivery/internal/domain/wave"
 )
@@ -139,6 +142,22 @@ func (w writer) reinductLeftovers(ctx context.Context, wv *wave.DeliveryWave) er
 		if err := w.publish(ctx, events); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// refuseInactivePartner refuses to start a route whose partner is INACTIVE
+// (route.ErrPartnerInactive, 409 partner-inactive): a deactivated partner
+// starts no route. Such a PLANNED route exists only between a PlanRoute that
+// committed concurrently with the deactivation and the heal pass that
+// releases it (ADR 0022).
+func (w writer) refuseInactivePartner(ctx context.Context, r *route.Route) error {
+	p, err := w.Partners.Get(ctx, r.DSPID())
+	if err != nil {
+		return err
+	}
+	if p.State() != partner.StateActive {
+		return fmt.Errorf("%w: StartRoute of route %s needs partner %s ACTIVE but it is %s", route.ErrPartnerInactive, r.ID(), p.ID(), p.State())
 	}
 	return nil
 }

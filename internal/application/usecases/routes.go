@@ -81,6 +81,9 @@ func (uc *StartRoute) Execute(ctx context.Context, id route.ID) (views.Route, er
 		if wv.State() != wave.StateDispatched {
 			return views.Route{}, fmt.Errorf("%w: StartRoute needs wave %s DISPATCHED but it is %s", shared.ErrIllegalTransition, wv.ID(), wv.State())
 		}
+		if err := uc.refuseInactivePartner(ctx, r); err != nil {
+			return views.Route{}, err
+		}
 		events, err := r.Start(uc.now(), wv)
 		if err != nil {
 			return views.Route{}, err

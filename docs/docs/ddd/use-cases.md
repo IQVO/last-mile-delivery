@@ -105,7 +105,7 @@ Every problem type declares a replay class (ADR 0019): a `FINAL` refusal is stor
 ## StartRoute
 
 - **Trigger**: DSP driver app, `POST /routes/{routeId}/starts`.
-- **Invariants**: the route is `PLANNED` and its wave is `DISPATCHED` (else `illegal-transition`).
+- **Invariants**: the route is `PLANNED` and its wave is `DISPATCHED` (else `illegal-transition`); its partner is `ACTIVE` (else 409 `partner-inactive`: a `PLANNED` route of a deactivated partner waits for the heal pass to release it, [ADR 0022](/docs/adr/0022-partner-deactivation-releases-planned-routes)).
 - **Events**: one `PackageOutForDelivery` per tracking number, in stop order (A14), then one `StopEtaWindowAssigned` per stop, in stop order, in the same transaction ([ADR 0013](/docs/adr/0013-stop-eta-window)): a window of at most two hours per stop, spread over what is left of the wave's delivery window from the start instant. When less than 30 minutes are left no ETA event is raised and the route starts normally (counter `last_mile_delivery.stop_eta.skipped`). Nothing about the ETA is stored on the route.
 
 ## RecordAttempt

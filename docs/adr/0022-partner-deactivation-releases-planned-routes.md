@@ -56,7 +56,9 @@ packages (a package is on at most one route of a wave). The planner had no way o
   route's wave before re-inducting. A release never waits on its own wave; the only rows
   any of these writers waits for after its own wave are next waves, which have a later
   cutoff, so every writer locks waves in cutoff order and no cycle can form.
-- **Heal pass.** A skipped row, or a route beyond the batch, is picked up by
+- **Heal pass.** A skipped row, a route beyond the batch, or a route a PlanRoute
+  committed while the deactivation ran (PlanRoute reads the partner without a lock, so
+  the deactivation's listing can not see that route) is picked up by
   `ReleaseRoutesOfInactivePartners`, an always-on loop in `cmd/api` that every minute
   releases at most `ReleaseBatch` PLANNED routes whose partner is INACTIVE, one unit of
   work per route. It walks the routes by id from a cursor and wraps on a short page, so a
@@ -65,6 +67,9 @@ packages (a package is on at most one route of a wave). The planner had no way o
   StartRoute that committed, the route is OUT_FOR_DELIVERY and stays untouched. The
   interval and the batch are fixed, like the idempotency retention: housekeeping, not
   configuration, so no environment variable and no chart change.
+- **A deactivated partner starts no route.** Until the heal pass releases such a route,
+  StartRoute refuses a route whose partner is INACTIVE with the existing
+  `route.ErrPartnerInactive` (409 `partner-inactive`), the refusal PlanRoute already uses.
 - Migration 0010 admits RELEASED in the route state check and indexes routes by
   partner and state.
 

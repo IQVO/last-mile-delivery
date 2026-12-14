@@ -131,9 +131,10 @@ func TestReleaseHealReleasesAPlannedRouteOfAnInactivePartner(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("heal released %d, want 0: the deactivation released every route", n)
 	}
-	// A route planned for the partner after it went INACTIVE can not exist
-	// (PlanRoute refuses it), so a skipped row is the only input: simulate one
-	// by restoring a PLANNED route of the INACTIVE partner.
+	// A PLANNED route of an INACTIVE partner the deactivation did not
+	// release: a skipped row, a route beyond the batch, or a PlanRoute that
+	// committed while the deactivation ran (its listing could not see it).
+	// Simulate one by restoring a PLANNED route of the INACTIVE partner.
 	r := e.loadRoute(t, "route-1")
 	snap := r.Snapshot()
 	snap.ID, snap.State, snap.Version = "route-9", route.StatePlanned, 1
