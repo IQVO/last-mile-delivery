@@ -162,15 +162,28 @@ func (w writer) refuseInactivePartner(ctx context.Context, r *route.Route) error
 	return nil
 }
 
-// waveOfRoute loads the route's wave, first taking its row lock when lock is
-// true (a writer that will re-induct onto a next wave, ADR 0022 lock order).
-func (w writer) waveOfRoute(ctx context.Context, id wave.ID, lock bool) (*wave.DeliveryWave, error) {
-	if lock {
-		if err := w.Waves.Lock(ctx, id); err != nil {
-			return nil, err
-		}
+// lockedRoute loads a route with its wave for a writer that may complete the
+// wave or re-induct onto a next wave. Lock order (ADR 0022): the route's own
+// wave row first (waiting), and only then the route, read again after the
+// lock so the writer never acts on a route another writer changed while it
+// waited.
+func (w writer) lockedRoute(ctx context.Context, id route.ID) (*route.Route, *wave.DeliveryWave, error) {
+	r, err := w.Routes.Get(ctx, id)
+	if err != nil {
+		return nil, nil, err
 	}
-	return w.Waves.Get(ctx, id)
+	if err := w.Waves.Lock(ctx, r.WaveID()); err != nil {
+		return nil, nil, err
+	}
+	wv, err := w.Waves.Get(ctx, r.WaveID())
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err = w.Routes.Get(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return r, wv, nil
 }
 
 // completeWaveIfDone completes a DISPATCHED wave when every route of it is

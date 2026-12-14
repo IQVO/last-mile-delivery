@@ -140,13 +140,9 @@ func (uc *RecordAttempt) execute(ctx context.Context, cmd RecordAttemptCommand) 
 	var flagged []string
 	a, err := transact(ctx, uc.UoW, func(ctx context.Context) (views.Attempt, error) {
 		flagged = nil
-		r, err := uc.Routes.Get(ctx, cmd.RouteID)
-		if err != nil {
-			return views.Attempt{}, err
-		}
-		// A failure may re-induct onto a next wave: lock the route's own
-		// wave first, the order every wave writer keeps (ADR 0022).
-		wv, err := uc.waveOfRoute(ctx, r.WaveID(), cmd.Outcome == route.OutcomeFailed)
+		// Every outcome may complete the wave, a FAILED one also re-inducts:
+		// the wave first, then the route (ADR 0022 lock order).
+		r, wv, err := uc.lockedRoute(ctx, cmd.RouteID)
 		if err != nil {
 			return views.Attempt{}, err
 		}

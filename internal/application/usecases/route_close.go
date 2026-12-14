@@ -30,17 +30,13 @@ func NewCloseRoute(d Deps) *CloseRoute { return &CloseRoute{writer{d}} }
 // last route is COMPLETED or CLOSED. All of it is one unit of work.
 func (uc *CloseRoute) Execute(ctx context.Context, cmd CloseRouteCommand) (views.Route, error) {
 	return transact(ctx, uc.UoW, func(ctx context.Context) (views.Route, error) {
-		r, err := uc.Routes.Get(ctx, cmd.RouteID)
+		// Lock order (ADR 0022): the route's own wave, then the route (read
+		// again after the lock), then the histories and the next waves.
+		r, wv, err := uc.lockedRoute(ctx, cmd.RouteID)
 		if err != nil {
 			return views.Route{}, err
 		}
 		events, err := r.Close(cmd.Reason, cmd.ClosedAt, uc.now())
-		if err != nil {
-			return views.Route{}, err
-		}
-		// Lock order (ADR 0022): the route's own wave before the next waves
-		// the re-induction writes, as DispatchWave and a release do.
-		wv, err := uc.waveOfRoute(ctx, r.WaveID(), true)
 		if err != nil {
 			return views.Route{}, err
 		}
