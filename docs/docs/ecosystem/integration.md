@@ -44,7 +44,7 @@ Relationship patterns: `node-topology` and `shipping-and-tracking` are Open Host
 - A message that can never be applied (not a CloudEvents 1.0 message, undecodable `data`, invalid values) is dead-lettered at once, without retries.
 - The DLQ publish itself is retried until it succeeds, so a message is never dropped silently.
 - A broker connection blip (read timeout, reset, EOF) is slept off with the same backoff for up to 10 consecutive failures; beyond that the consumer ends and the process exits non-zero so the orchestrator restarts it.
-- Topics are not provisioned: they are created by the first writer (`AllowAutoTopicCreation`), so a consumed topic that does not exist yet only shows as consumer retry logs, never as a failed `/readyz`.
+- Topics are not provisioned: they are created by the first writer (`AllowAutoTopicCreation`), so a consumed topic that does not exist yet is waited for: the consumer builds its reader and joins its group only once its topic exists (INFO `consumed topics do not exist yet`, ADR 0023), never a failed `/readyz` and never a restart.
 - A consumer group that has no committed offset starts at the first available offset and replays the topic; replays are safe because of the inbox.
 - Events are not guaranteed to arrive in an order across topics: `LoadArrived` can precede `NodeRegistered`. The `nodeType` on `LoadArrived` makes the station check independent of `rm_stations` when present; when absent a package arriving at an unknown node is ignored, not retried.
 
