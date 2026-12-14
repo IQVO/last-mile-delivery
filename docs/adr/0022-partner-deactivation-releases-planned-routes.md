@@ -38,24 +38,43 @@ packages (a package is on at most one route of a wave). The planner had no way o
 - **Routes on the road are untouched.** OUT_FOR_DELIVERY (and the terminal states) are
   never released. The REST adapter logs at INFO the released, skipped and untouched
   route ids of the deactivation; the REST response is still the partner.
-- **No lock cycle, and a fixed lock order.** The batch takes each route row with `FOR
-  UPDATE SKIP LOCKED` (`RouteRepository.TryLock`; the in-memory twin always gets it, its
-  store serialises every unit of work), then the route's **wave row** the same way
+- **The release never waits on its route or its wave.** The batch takes each route row
+  with `FOR UPDATE SKIP LOCKED` (`RouteRepository.TryLock`; the in-memory twin always gets
+  it, its store serialises every unit of work), then the route's **wave row** the same way
   (`WaveRepository.TryLock`), and only then reads the wave state. A held route row (a
-  StartRoute in flight) or a held wave row (a DispatchWave, CancelWave or wave completion
-  in flight) makes the route skipped, never waited for; the heal pass retries it. Without
-  the wave lock a release and a DispatchWave of the same wave could each act on the
-  other's uncommitted state: the release saw INDUCTION_CLOSED and did not re-induct,
-  Dispatch saw the route still PLANNED and kept its packages as routed, and the wave
-  completed over packages no route held.
-- **Lock order of every wave writer**: the route's (or the wave's) own wave row first,
-  then the next waves a re-induction writes. DispatchWave and CancelWave take the wave row
-  with their version-checked update before they read the routed packages; wave completion
-  (`completeWaveIfDone`) takes the wave row (`WaveRepository.Lock`, waiting) before it
-  counts the open routes; CloseRoute, and RecordAttempt for a FAILED attempt, lock the
-  route's wave before re-inducting. A release never waits on its own wave; the only rows
-  any of these writers waits for after its own wave are next waves, which have a later
-  cutoff, so every writer locks waves in cutoff order and no cycle can form.
+  StartRoute in flight) or a held wave row (a DispatchWave, CancelWave, CloseRoute,
+  attempt or wave completion in flight) makes the route skipped, listed as such in the
+  outcome; the heal pass retries it. Without the wave lock a release and a DispatchWave of
+  the same wave could each act on the other's uncommitted state: the release saw
+  INDUCTION_CLOSED and did not re-induct, Dispatch saw the route still PLANNED and kept its
+  packages as routed, and the wave completed over packages no route held.
+- **Lock order of every writer**: the own wave row, then the route row, then the package
+  histories, then the next waves.
+  - *Own wave.* DispatchWave takes it with its version-checked update before it reads the
+    routed packages. RecordAttempt (every outcome) and CloseRoute take the route's wave
+    (`WaveRepository.Lock`, waiting) before any write, and read the route again after it,
+    so the writer that waited acts on the route as it is now (a CLOSED route refuses an
+    attempt as `route-not-started`). Wave completion (`completeWaveIfDone`) takes the wave
+    before it counts the open routes, so two writers finishing the last two routes (a
+    DELIVERED or COLLECTED last attempt on each, or one of those and a CloseRoute) can not
+    both see the other's route still open. A release takes its route row and then its
+    own wave, both without waiting, so it never waits on a row another writer holds in
+    this order and can not close a cycle on them.
+  - *Route row, then histories.* Saved in that order by CloseRoute, RecordAttempt and a
+    release, all after the own wave.
+  - *Next waves.* A placement saves the first OPEN wave that takes the package, so a writer
+    that places several packages would take next-wave rows in package order. Every
+    re-inducting writer (DispatchWave's leftovers, CancelWave, CloseRoute, a release in a
+    dispatched wave, a FAILED RecordAttempt, the sweep of ScheduleWave) therefore calls
+    `WaveRepository.LockOpen(station, after)` once, after its own wave and before its first
+    placement. It locks every OPEN wave of the station with a later cutoff in one statement
+    ordered by `(induct_cutoff_at, wave_id)`. CancelWave's own wave is OPEN, so it is taken
+    inside that same ordered statement, before the cancel writes.
+  - The arrival consumer places one package into one wave and holds no other wave.
+  - Regression tests on Postgres pin each pair that deadlocked (40P01) before this order:
+    CloseRoute against a DELIVERED attempt on the same route (last package or not), two
+    DispatchWaves re-inducting into the same next waves, and two CancelWaves re-inducting
+    into each other's wave. A 40P01 is not retried: it signals a broken lock order.
 - **Heal pass.** A skipped row, a route beyond the batch, or a route a PlanRoute
   committed while the deactivation ran (PlanRoute reads the partner without a lock, so
   the deactivation's listing can not see that route) is picked up by
