@@ -34,7 +34,7 @@ against `apis/asyncapi.yaml`. The consumed types are listed in ADR 0003.
 
 ### Published types
 
-Eleven types go ONLY to the integration topic `retailnetwork.last-mile-delivery.events`
+Fourteen types go ONLY to the integration topic `retailnetwork.last-mile-delivery.events`
 (`stream: events`); `RoutePlanned` is analytics-only and goes ONLY to
 `retailnetwork.last-mile-delivery.analytics` (`stream: analytics`).
 `DeliveryWaveCancelled` is an integration event (Gap Register G5, contracts-delta
@@ -60,6 +60,7 @@ type: com.retailnetwork.logistics.last-mile-delivery.route.PackagePickupOut stre
 type: com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.PackageNotAttempted stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.route.RouteReleased stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged stream: events
@@ -78,6 +79,7 @@ type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.Delive
 | `DeliveryAttempted` | `routeId` | RecordAttempt is saved, one per package | `{routeId, trackingNumber, outcome, outcomeDetail?, failureReason?, at}` |
 | `StopEtaWindowAssigned` | `routeId` | StartRoute is saved, one per stop, after every `PackageOutForDelivery` (ADR 0013) | `{routeId, stopNo, stopKey, trackingNumbers, etaStart, etaEnd}` |
 | `PackageNotAttempted` | `routeId` | CloseRoute is saved, one per package without an attempt (ADR 0021) | `{routeId, waveId, trackingNumber, stationNodeId, closedAt, reason}` |
+| `RouteReleased` | `routeId` | a PLANNED route of a deactivated partner is released (ADR 0022) | `{routeId, waveId, dspId, stationNodeId, trackingNumbers, reason, releasedAt}` |
 | `PackageInductionDeferred` | `trackingNumber` | no wave accepts a package that is at the station | `{trackingNumber, assignmentId?}` |
 | `PackageReturnInitiated` | `trackingNumber` | the third failed attempt of a package | `{trackingNumber}` |
 | `DeliveryPointFlagged` | `stopKey` | RecordAttempt leaves a delivery point with two open counted failures and packages not told yet (ADR 0014) | `{stopKey, reason, failures, trackingNumbers, flaggedAt}` |
@@ -104,4 +106,4 @@ Payload rules:
 
 ## Addendum 2026-11-13: current state
 
-The count in "Published types" is stale. The catalogue above lists eleven types: ten go to `retailnetwork.last-mile-delivery.events` (`stream: events`) and `RoutePlanned` goes to `retailnetwork.last-mile-delivery.analytics` (`stream: analytics`). `apis/asyncapi.yaml` declares the same eleven messages, and `TestEventCatalogueMatchesContract` checks that every declared type is listed in this ADR.
+The count in "Published types" was stale; it is current again (ADR 0022). The catalogue above lists fifteen types: fourteen go to `retailnetwork.last-mile-delivery.events` (`stream: events`) and `RoutePlanned` goes to `retailnetwork.last-mile-delivery.analytics` (`stream: analytics`). `apis/asyncapi.yaml` declares the same fifteen messages, and `TestEventCatalogueMatchesContract` checks that every declared type is listed in this ADR.

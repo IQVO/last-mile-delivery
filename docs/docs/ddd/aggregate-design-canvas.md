@@ -66,8 +66,10 @@ stateDiagram-v2
     PLANNED --> OUT_FOR_DELIVERY: StartRoute
     OUT_FOR_DELIVERY --> COMPLETED: every package attempted
     OUT_FOR_DELIVERY --> CLOSED: CloseRoute (ADR 0021)
+    PLANNED --> RELEASED: partner deactivated (ADR 0022)
     COMPLETED --> [*]
     CLOSED --> [*]
+    RELEASED --> [*]
 ```
 
 Source: `internal/domain/route/route.go` (`Plan`, `Start`, `RecordAttempt`, `Complete`), `internal/domain/route/route_close.go` (`Close`, [ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)).
@@ -94,6 +96,7 @@ The van capacity belongs to another aggregate: `PlanRoute` reads the partner whe
 | `RecordAttempt` | records the attempt | REST `POST /routes/{routeId}/attempts` | `DeliveryAttempted` |
 | `Complete` | `OUT_FOR_DELIVERY` to `COMPLETED` | inside `RecordAttempt` when the last package is attempted | none |
 | `CloseRoute` | `OUT_FOR_DELIVERY` to `CLOSED` (terminal; refused when every package already has an attempt); each package without an attempt gets the internal outcome `NOT_ATTEMPTED` and is re-inducted ([ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)) | REST `POST /routes/{routeId}/closures` | `PackageNotAttempted` per skipped package (plus `PackageInductionDeferred` when no later wave takes it) |
+| `ReleaseRoute` | `PLANNED` to `RELEASED` (terminal; reason `PARTNER_DEACTIVATED`; any other state is `illegal-transition`); the route holds no package any more | DeactivatePartner and the heal pass of `cmd/api` ([ADR 0022](/docs/adr/0022-partner-deactivation-releases-planned-routes)) | `RouteReleased` |
 
 **Neighbour reaction**: `shipping-and-tracking` turns `PackageOutForDelivery` and `DeliveryAttempted` into scans on its package journey and relays `StopEtaWindowAssigned` per tracking number.
 
@@ -119,7 +122,7 @@ Source: `internal/domain/partner/partner.go` (`Contract`, `Deactivate`).
 | van capacity `> 0` | `ErrInvalidVanCapacity`, check `delivery_service_partners_van_capacity_check` |
 | `ACTIVE` to `INACTIVE` only (G34) | `shared.ErrIllegalTransition` |
 
-Commands: `ContractPartner` (REST `POST /partners`), `DeactivatePartner` (REST `POST /partners/{dspId}/deactivations`). **Events**: none. Throughput rare, one row per partner.
+Commands: `ContractPartner` (REST `POST /partners`), `DeactivatePartner` (REST `POST /partners/{dspId}/deactivations`; in the same transaction it releases the partner's `PLANNED` routes, ADR 0022). **Events**: none of its own (the released routes raise `RouteReleased`). Throughput rare, one row per partner.
 
 ## PackageAttemptHistory
 

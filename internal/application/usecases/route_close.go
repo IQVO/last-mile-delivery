@@ -30,7 +30,9 @@ func NewCloseRoute(d Deps) *CloseRoute { return &CloseRoute{writer{d}} }
 // last route is COMPLETED or CLOSED. All of it is one unit of work.
 func (uc *CloseRoute) Execute(ctx context.Context, cmd CloseRouteCommand) (views.Route, error) {
 	return transact(ctx, uc.UoW, func(ctx context.Context) (views.Route, error) {
-		r, err := uc.Routes.Get(ctx, cmd.RouteID)
+		// Lock order (ADR 0022): the route's own wave, then the route (read
+		// again after the lock), then the histories and the next waves.
+		r, wv, err := uc.lockedRoute(ctx, cmd.RouteID)
 		if err != nil {
 			return views.Route{}, err
 		}
@@ -38,11 +40,11 @@ func (uc *CloseRoute) Execute(ctx context.Context, cmd CloseRouteCommand) (views
 		if err != nil {
 			return views.Route{}, err
 		}
-		wv, err := uc.Waves.Get(ctx, r.WaveID())
-		if err != nil {
+		if err := uc.Routes.Save(ctx, r); err != nil {
 			return views.Route{}, err
 		}
-		if err := uc.Routes.Save(ctx, r); err != nil {
+		// Next waves in one ordered lock, before the first placement.
+		if err := uc.Waves.LockOpen(ctx, r.StationNodeID(), uc.now()); err != nil {
 			return views.Route{}, err
 		}
 		for _, tn := range r.NotAttempted() {

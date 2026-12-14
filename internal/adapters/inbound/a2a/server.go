@@ -94,7 +94,7 @@ func Card(cfg Config) *a2a.AgentCard {
 			{
 				ID:          skillGetRoute,
 				Name:        "Look up where one route stands",
-				Description: "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY, COMPLETED or CLOSED; CLOSED is terminal, ADR 0021: the route was closed with packages never attempted), its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts (omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or FAILED, the optional outcomeDetail, failureReason, at); a package without an attempt, such as one skipped by a close, is not listed. Answers a 404 not-found problem when no route has that id. Persists nothing.",
+				Description: "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED or RELEASED; CLOSED is terminal, ADR 0021: the route was closed with packages never attempted; RELEASED is terminal, ADR 0022: the route was released before the van left because its partner was deactivated), its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts (omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or FAILED, the optional outcomeDetail, failureReason, at); a package without an attempt, such as one skipped by a close, is not listed. Answers a 404 not-found problem when no route has that id. Persists nothing.",
 				Tags:        []string{"route", "delivery-attempt", "read", "authority:L1"},
 				InputModes:  []string{mediaTypeJSON},
 				Examples: []string{

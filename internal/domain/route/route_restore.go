@@ -45,9 +45,13 @@ func checkSnapshot(s Snapshot) error {
 	return nil
 }
 
+// mayHoldAttempts reports whether a route in state s may have attempts: a
+// PLANNED or RELEASED route never left the station.
+func (s State) mayHoldAttempts() bool { return s != StatePlanned && s != StateReleased }
+
 func checkSnapshotAttempts(s Snapshot) error {
-	if s.State == StatePlanned && len(s.Attempts) > 0 {
-		return errors.New("a PLANNED route has no attempts")
+	if !s.State.mayHoldAttempts() && len(s.Attempts) > 0 {
+		return errors.New("a PLANNED or RELEASED route has no attempts")
 	}
 	on := map[string]bool{}
 	for _, st := range s.Stops {

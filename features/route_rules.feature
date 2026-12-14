@@ -93,14 +93,39 @@ Feature: Route rules taken from the documentation
     Then the response is 409
     And the response problem is "partner-station-mismatch"
 
-  Scenario: Deactivating a partner after planning does not touch the planned route
+  # --- Partner deactivation releases the routes not yet on the road (ADR 0022) ---
+
+  Scenario: Deactivating a partner releases its planned route back to the wave's planning pool
     Given the packages "TRK-1" are inducted in wave "wave-1" and induction is closed
     And the planner plans a route with 1 stops
-    And the partner "dsp-1" is deactivated
-    When the planner dispatches wave "wave-1"
+    And a partner "dsp-2" for the station "node-ds-01" with a van of 3
+    When the partner "dsp-1" is deactivated
+    Then route "route-1" is "RELEASED"
+    And the event "RouteReleased" was published for route "route-1"
+    When the client posts to "/routes" with a fresh key and body:
+      """
+      {"waveId":"wave-1","dspId":"dsp-2","stops":[{"stopNo":1,"trackingNumbers":["TRK-1"]}]}
+      """
+    Then the response is 201
+    And exactly 2 "RoutePlanned" event was published
+
+  Scenario: Deactivating a partner releases a planned route of a dispatched wave and its package waits at the station
+    Given the packages "TRK-1" are inducted in wave "wave-1" and induction is closed
+    And the planner plans a route with 1 stops
+    And the planner dispatches wave "wave-1"
+    When the partner "dsp-1" is deactivated
+    Then route "route-1" is "RELEASED"
+    And the package "TRK-1" waits at the station
+    And wave "wave-1" is "COMPLETED"
+
+  Scenario: Deactivating a partner leaves a route already out for delivery untouched
+    Given the packages "TRK-1" are inducted in wave "wave-1" and induction is closed
+    And the planner plans a route with 1 stops
+    And the planner dispatches wave "wave-1"
     And the driver starts route "route-1"
-    Then the request is accepted
-    And route "route-1" is "OUT_FOR_DELIVERY"
+    When the partner "dsp-1" is deactivated
+    Then route "route-1" is "OUT_FOR_DELIVERY"
+    And exactly 0 "RouteReleased" event was published
 
   # --- DispatchWave: the packages no route holds (A11) ---
 

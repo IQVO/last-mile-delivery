@@ -432,7 +432,9 @@ paths:
       summary: Start a route (StartRoute)
       description: >-
         PLANNED to OUT_FOR_DELIVERY; the route's wave must be DISPATCHED
-        (illegal-transition otherwise). Publishes one PackageOutForDelivery per
+        (illegal-transition otherwise) and its partner ACTIVE (409
+        partner-inactive otherwise: a PLANNED route of a deactivated partner
+        waits for its release, ADR 0022). Publishes one PackageOutForDelivery per
         tracking number on the route.
       parameters:
         - $ref: '#/components/parameters/RouteId'
@@ -590,7 +592,13 @@ paths:
       summary: Deactivate a delivery service partner (DeactivatePartner)
       description: >-
         ACTIVE to INACTIVE (Gap Register G34). An inactive partner can be given
-        no new route; routes already planned are unaffected.
+        no new route. In the same transaction every PLANNED route of the
+        partner (no van on the road yet) becomes RELEASED (ADR 0022, one
+        RouteReleased each): while its wave is INDUCTION_CLOSED its packages
+        return to the wave's planning pool; once the wave is DISPATCHED they are
+        re-inducted onto the next wave or deferred. A route OUT_FOR_DELIVERY is
+        untouched. A route another writer holds at that instant is released by
+        the heal pass within about a minute. The response is the partner.
       parameters:
         - $ref: '#/components/parameters/DspId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1299,11 +1307,13 @@ components:
             type: string
     RouteState:
       type: string
-      enum: [PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED]
+      enum: [PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED, RELEASED]
       description: >-
         CLOSED is terminal (CloseRoute, ADR 0021): the driver ended the route
         with packages unattempted. It counts as done for the wave, but it is
-        not COMPLETED.
+        not COMPLETED. RELEASED is terminal (ADR 0022): the route was PLANNED
+        when its partner was deactivated; it keeps its stops for the record,
+        holds no package any more and counts as done for the wave.
     Outcome:
       type: string
       enum: [DELIVERED, FAILED, COLLECTED]

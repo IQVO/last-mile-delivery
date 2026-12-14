@@ -101,6 +101,16 @@ type inductionDeferredData struct {
 	AssignmentID   string `json:"assignmentId,omitempty"`
 }
 
+type routeReleasedData struct {
+	RouteID         string   `json:"routeId"`
+	WaveID          string   `json:"waveId"`
+	DSPID           string   `json:"dspId"`
+	StationNodeID   string   `json:"stationNodeId"`
+	TrackingNumbers []string `json:"trackingNumbers"`
+	Reason          string   `json:"reason"`
+	ReleasedAt      string   `json:"releasedAt"`
+}
+
 type notAttemptedData struct {
 	RouteID        string `json:"routeId"`
 	WaveID         string `json:"waveId"`
@@ -233,6 +243,11 @@ func routePayload(ev shared.Event) (data any, stream string, ok bool) {
 		}, events, true
 	case route.StopEtaWindowAssigned:
 		return stopEtaPayload(e), events, true
+	case route.RouteReleased:
+		return routeReleasedData{
+			RouteID: string(e.RouteID), WaveID: string(e.WaveID), DSPID: string(e.DSPID), StationNodeID: e.StationNodeID,
+			TrackingNumbers: e.TrackingNumbers, Reason: string(e.Reason), ReleasedAt: ts(e.At),
+		}, events, true
 	case route.PackageNotAttempted:
 		return notAttemptedData{
 			RouteID: string(e.RouteID), WaveID: string(e.WaveID), TrackingNumber: e.TrackingNumber, StationNodeID: e.StationNodeID,
