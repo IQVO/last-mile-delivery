@@ -106,4 +106,4 @@ Payload rules:
 
 ## Addendum 2026-11-13: current state
 
-The count in "Published types" is stale. The catalogue above lists eleven types: ten go to `retailnetwork.last-mile-delivery.events` (`stream: events`) and `RoutePlanned` goes to `retailnetwork.last-mile-delivery.analytics` (`stream: analytics`). `apis/asyncapi.yaml` declares the same eleven messages, and `TestEventCatalogueMatchesContract` checks that every declared type is listed in this ADR.
+The count in "Published types" was stale; it is current again (ADR 0022). The catalogue above lists fifteen types: fourteen go to `retailnetwork.last-mile-delivery.events` (`stream: events`) and `RoutePlanned` goes to `retailnetwork.last-mile-delivery.analytics` (`stream: analytics`). `apis/asyncapi.yaml` declares the same fifteen messages, and `TestEventCatalogueMatchesContract` checks that every declared type is listed in this ADR.

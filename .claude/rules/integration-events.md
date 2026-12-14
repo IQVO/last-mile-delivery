@@ -7,7 +7,7 @@ paths:
 
 # Cross-service integration events (Kafka)
 
-last-mile-delivery PUBLISHES ten events: nine to
+last-mile-delivery PUBLISHES fifteen events: fourteen to
 `retailnetwork.last-mile-delivery.events` and `RoutePlanned` ONLY to
 `retailnetwork.last-mile-delivery.analytics`; it CONSUMES four (ADR 0003). Never
 produce or consume a `warehouse.*` topic.
