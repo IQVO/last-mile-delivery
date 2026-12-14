@@ -96,7 +96,8 @@ The layering is an executable test, not a convention: `internal/architecture/arc
 ## What it does
 
 - **Waves**: `DeliveryWave` is scheduled per station and service date (induct cutoff, delivery window, stop capacity), inducts packages, closes induction, dispatches, completes or is cancelled. Cancelling re-inducts its packages onto the next wave.
-- **Routes**: a `Route` hands packages inducted in its wave to a `DeliveryServicePartner`, starts out for delivery, records one attempt per package and completes; the wave completes with its last route.
+- **Routes**: a `Route` hands packages inducted in its wave to a `DeliveryServicePartner`, starts out for delivery, records one attempt per package and completes (or is closed with packages never attempted, `CLOSED`, ADR 0021); the wave completes with its last route.
+- **Partners**: deactivating a partner releases its `PLANNED` routes (`RELEASED`, `RouteReleased`): their packages go back to the wave's planning pool, or, once the wave is dispatched, onto the next wave; routes already `OUT_FOR_DELIVERY` run on. A route whose row another writer held is released by the heal loop within a minute ([ADR 0022](docs/adr/0022-partner-deactivation-releases-planned-routes.md)).
 - **Attempts**: `PackageAttemptHistory` counts failures per tracking number; the third failure publishes `PackageReturnInitiated`, a package with no eligible wave publishes `PackageInductionDeferred`.
 
 ## Domain events
@@ -112,7 +113,7 @@ Specified in `apis/asyncapi.yaml`:
 
 | Topic | Direction | Messages |
 |---|---|---|
-| `retailnetwork.last-mile-delivery.events` | publishes (via the transactional outbox) | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `WaveCostDeclared`, `PackageOutForDelivery`, `DeliveryAttempted`, `StopEtaWindowAssigned`, `PackageInductionDeferred`, `PackageReturnInitiated`, `DeliveryPointFlagged` |
+| `retailnetwork.last-mile-delivery.events` | publishes (via the transactional outbox) | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `WaveCostDeclared`, `WaveEmissionDeclared`, `PackageOutForDelivery`, `PackagePickupOut`, `DeliveryAttempted`, `StopEtaWindowAssigned`, `PackageNotAttempted`, `RouteReleased`, `PackageInductionDeferred`, `PackageReturnInitiated`, `DeliveryPointFlagged` |
 | `retailnetwork.last-mile-delivery.analytics` | publishes (analytics-only) | `RoutePlanned` |
 | `retailnetwork.linehaul-transportation.events` | consumes | `LoadArrived` |
 | `retailnetwork.node-topology.events` | consumes | `NodeRegistered`, `ServiceAreaAssigned` |
@@ -181,7 +182,7 @@ REST contract: [`apis/openapi.yaml`](apis/openapi.yaml) — 12 operations plus `
 | `POST` | `/routes/{routeId}/attempts` | Record one delivery attempt per package (Idempotency-Key) |
 | `POST` | `/routes/{routeId}/closures` | Close an `OUT_FOR_DELIVERY` route with packages never attempted: terminal `CLOSED`, the skipped packages are re-inducted ([ADR 0021](docs/adr/0021-close-route-with-packages-unattempted.md); Idempotency-Key) |
 | `POST` | `/partners` | Register a delivery service partner (Idempotency-Key) |
-| `POST` | `/partners/{dspId}/deactivations` | Deactivate a partner (Idempotency-Key) |
+| `POST` | `/partners/{dspId}/deactivations` | Deactivate a partner; its `PLANNED` routes become `RELEASED` in the same transaction, routes `OUT_FOR_DELIVERY` are untouched ([ADR 0022](docs/adr/0022-partner-deactivation-releases-planned-routes.md); Idempotency-Key) |
 
 ## Helm chart
 
@@ -235,7 +236,7 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `test`,
 
 ## Architecture Decision Records
 
-[docs/adr/](docs/adr/index.md) — index plus 18 ADRs (0001–0018: bounded context, aggregates and invariants, consumed contracts and local read models, CloudEvents envelope and type catalogue, runtime/outbox/HTTP and readiness, MCP server adoption, console remote, fleet observability standard, A2A inbound adapter, fleet REST API guideline, wave stop cost declaration, analytics read side, stop ETA window, delivery point profile, carrier area exclusion, wave stop emission declaration, return-pickup inductions, the delivery-point flag naming every package of a failed visit). `docs/docs/operations/before-first-release.md` is the packaging checklist (rows 5 to 9, the chart, are done; row 11, the registry secrets, is for the repo admin).
+[docs/adr/](docs/adr/index.md) — index plus 22 ADRs (0001–0022: bounded context, aggregates and invariants, consumed contracts and local read models, CloudEvents envelope and type catalogue, runtime/outbox/HTTP and readiness, MCP server adoption, console remote, fleet observability standard, A2A inbound adapter, fleet REST API guideline, wave stop cost declaration, analytics read side, stop ETA window, delivery point profile, carrier area exclusion, wave stop emission declaration, return-pickup inductions, the delivery-point flag naming every package of a failed visit, idempotency replay classes, agent authority levels, closing a route with packages unattempted, partner deactivation releasing its planned routes). `docs/docs/operations/before-first-release.md` is the packaging checklist (rows 5 to 9, the chart, are done; row 11, the registry secrets, is for the repo admin).
 
 ## License
 
