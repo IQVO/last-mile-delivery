@@ -143,10 +143,26 @@ func (w writer) reinductLeftovers(ctx context.Context, wv *wave.DeliveryWave) er
 	return nil
 }
 
+// waveOfRoute loads the route's wave, first taking its row lock when lock is
+// true (a writer that will re-induct onto a next wave, ADR 0022 lock order).
+func (w writer) waveOfRoute(ctx context.Context, id wave.ID, lock bool) (*wave.DeliveryWave, error) {
+	if lock {
+		if err := w.Waves.Lock(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	return w.Waves.Get(ctx, id)
+}
+
 // completeWaveIfDone completes a DISPATCHED wave when every route of it is
 // COMPLETED (policy CompleteWaveOnLastRoute, A9); otherwise it returns the wave
-// as stored.
+// as stored. It takes the wave row lock before it counts the open routes, so
+// two writers finishing the last two routes (or a release) can not each see
+// the other's route still open and leave the wave DISPATCHED (ADR 0022).
 func (w writer) completeWaveIfDone(ctx context.Context, id wave.ID) (*wave.DeliveryWave, error) {
+	if err := w.Waves.Lock(ctx, id); err != nil {
+		return nil, err
+	}
 	wv, err := w.Waves.Get(ctx, id)
 	if err != nil {
 		return nil, err

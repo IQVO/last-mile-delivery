@@ -38,7 +38,9 @@ func (uc *CloseRoute) Execute(ctx context.Context, cmd CloseRouteCommand) (views
 		if err != nil {
 			return views.Route{}, err
 		}
-		wv, err := uc.Waves.Get(ctx, r.WaveID())
+		// Lock order (ADR 0022): the route's own wave before the next waves
+		// the re-induction writes, as DispatchWave and a release do.
+		wv, err := uc.waveOfRoute(ctx, r.WaveID(), true)
 		if err != nil {
 			return views.Route{}, err
 		}

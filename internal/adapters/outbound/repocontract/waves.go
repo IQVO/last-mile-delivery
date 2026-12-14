@@ -1,6 +1,7 @@
 package repocontract
 
 import (
+	"context"
 	"reflect"
 	"testing"
 	"time"
@@ -16,6 +17,24 @@ var waveCases = []named{
 	{"a create of a stored id and a stale or orphan update are ErrConcurrentUpdate", waveConcurrency},
 	{"every later save stores the new inductions and the new state", waveUpdates},
 	{"list filters by station, date, state and cutoff, ordered by cutoff then id", waveList},
+	{"try-lock and lock take a free wave and miss an unknown one", waveLocks},
+}
+
+// waveLocks proves the wave row locks of ADR 0022 inside a unit of work.
+func waveLocks(t *testing.T, f Fixture) {
+	noErr(t, f.Waves.Save(ctxb(), NewWave(t, wave1, station1, "2026-10-24", 2)))
+	noErr(t, f.UoW.Do(ctxb(), func(ctx context.Context) error {
+		ok, err := f.Waves.TryLock(ctx, wave1)
+		noErr(t, err)
+		if !ok {
+			t.Fatal("a free wave must be locked")
+		}
+		noErr(t, f.Waves.Lock(ctx, wave1))
+		_, err = f.Waves.TryLock(ctx, "nope")
+		wantErr(t, err, ports.ErrNotFound)
+		wantErr(t, f.Waves.Lock(ctx, "nope"), ports.ErrNotFound)
+		return nil
+	}))
 }
 
 func waveRoundTrip(t *testing.T, f Fixture) {

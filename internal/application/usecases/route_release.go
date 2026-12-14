@@ -26,25 +26,21 @@ type ReleaseOutcome struct {
 	Untouched []route.ID
 }
 
-// releaseRoute releases one PLANNED route in the current unit of work: it
-// takes the row without waiting (a row another writer holds is skipped, never
-// waited for, so a batch never cycles with a single-route writer), raises
+// releaseRoute releases one PLANNED route in the current unit of work. Lock
+// order (ADR 0022): the route row, then the route's wave row, both without
+// waiting; a row another writer holds makes the route skipped (locked=false),
+// never waited for, and the heal pass retries it. Holding the wave means no
+// DispatchWave, CancelWave or wave completion of that wave is in flight, so
+// the wave state read next is the one the release acts on. The release raises
 // RouteReleased and, when the wave is already DISPATCHED (no route can be
 // planned in it any more), re-inducts every package onto the next wave or
 // defers it, as DispatchWave does with its unplanned packages. While the wave
 // is INDUCTION_CLOSED the packages simply return to its planning pool. A route
 // that is no longer PLANNED reports released=false, locked=true.
 func (w writer) releaseRoute(ctx context.Context, id route.ID) (locked, released bool, err error) {
-	locked, err = w.Routes.TryLock(ctx, id)
-	if err != nil || !locked {
+	r, locked, err := w.lockForRelease(ctx, id)
+	if err != nil || !locked || r == nil {
 		return locked, false, err
-	}
-	r, err := w.Routes.Get(ctx, id)
-	if err != nil {
-		return true, false, err
-	}
-	if r.State() != route.StatePlanned {
-		return true, false, nil
 	}
 	events, err := r.Release(route.ReleasePartnerDeactivated, w.now())
 	if err != nil {
@@ -69,6 +65,28 @@ func (w writer) releaseRoute(ctx context.Context, id route.ID) (locked, released
 	}
 	_, err = w.completeWaveIfDone(ctx, r.WaveID())
 	return true, err == nil, err
+}
+
+// lockForRelease takes the route row and then its wave row without waiting.
+// It returns locked=false when either is held by another writer, and a nil
+// route (locked=true) when the route is no longer PLANNED.
+func (w writer) lockForRelease(ctx context.Context, id route.ID) (*route.Route, bool, error) {
+	locked, err := w.Routes.TryLock(ctx, id)
+	if err != nil || !locked {
+		return nil, locked, err
+	}
+	r, err := w.Routes.Get(ctx, id)
+	if err != nil {
+		return nil, true, err
+	}
+	if r.State() != route.StatePlanned {
+		return nil, true, nil
+	}
+	locked, err = w.Waves.TryLock(ctx, r.WaveID())
+	if err != nil || !locked {
+		return nil, locked, err
+	}
+	return r, true, nil
 }
 
 func (w writer) reinductReleased(ctx context.Context, wv *wave.DeliveryWave, r *route.Route) ([]shared.Event, error) {

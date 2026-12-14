@@ -141,7 +141,9 @@ func (uc *RecordAttempt) execute(ctx context.Context, cmd RecordAttemptCommand) 
 		if err != nil {
 			return views.Attempt{}, err
 		}
-		wv, err := uc.Waves.Get(ctx, r.WaveID())
+		// A failure may re-induct onto a next wave: lock the route's own
+		// wave first, the order every wave writer keeps (ADR 0022).
+		wv, err := uc.waveOfRoute(ctx, r.WaveID(), cmd.Outcome == route.OutcomeFailed)
 		if err != nil {
 			return views.Attempt{}, err
 		}

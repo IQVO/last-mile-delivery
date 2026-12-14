@@ -38,10 +38,24 @@ packages (a package is on at most one route of a wave). The planner had no way o
 - **Routes on the road are untouched.** OUT_FOR_DELIVERY (and the terminal states) are
   never released. The REST adapter logs at INFO the released, skipped and untouched
   route ids of the deactivation; the REST response is still the partner.
-- **No lock cycle.** The batch takes each route row with `FOR UPDATE SKIP LOCKED`
-  (`RouteRepository.TryLock`; the in-memory twin always gets it, its store serialises
-  every unit of work). A row another writer holds (a StartRoute in flight) is skipped,
-  never waited for, so the deactivation can not deadlock with a single-route writer.
+- **No lock cycle, and a fixed lock order.** The batch takes each route row with `FOR
+  UPDATE SKIP LOCKED` (`RouteRepository.TryLock`; the in-memory twin always gets it, its
+  store serialises every unit of work), then the route's **wave row** the same way
+  (`WaveRepository.TryLock`), and only then reads the wave state. A held route row (a
+  StartRoute in flight) or a held wave row (a DispatchWave, CancelWave or wave completion
+  in flight) makes the route skipped, never waited for; the heal pass retries it. Without
+  the wave lock a release and a DispatchWave of the same wave could each act on the
+  other's uncommitted state: the release saw INDUCTION_CLOSED and did not re-induct,
+  Dispatch saw the route still PLANNED and kept its packages as routed, and the wave
+  completed over packages no route held.
+- **Lock order of every wave writer**: the route's (or the wave's) own wave row first,
+  then the next waves a re-induction writes. DispatchWave and CancelWave take the wave row
+  with their version-checked update before they read the routed packages; wave completion
+  (`completeWaveIfDone`) takes the wave row (`WaveRepository.Lock`, waiting) before it
+  counts the open routes; CloseRoute, and RecordAttempt for a FAILED attempt, lock the
+  route's wave before re-inducting. A release never waits on its own wave; the only rows
+  any of these writers waits for after its own wave are next waves, which have a later
+  cutoff, so every writer locks waves in cutoff order and no cycle can form.
 - **Heal pass.** A skipped row, or a route beyond the batch, is picked up by
   `ReleaseRoutesOfInactivePartners`, an always-on loop in `cmd/api` that every minute
   releases at most `ReleaseBatch` PLANNED routes whose partner is INACTIVE, one unit of

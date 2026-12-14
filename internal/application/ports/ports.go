@@ -36,6 +36,17 @@ type WaveRepository interface {
 	// comment. An adapter stores the inductions the wave holds that are not
 	// stored yet and never deletes one.
 	Save(ctx context.Context, w *wave.DeliveryWave) error
+	// TryLock takes the wave's row lock for the current unit of work without
+	// waiting (FOR UPDATE SKIP LOCKED): false means another writer holds the
+	// wave (a dispatch, a cancel, a completion), so a route release skips the
+	// route and the heal pass retries it (ADR 0022). A missing wave is
+	// ErrNotFound.
+	TryLock(ctx context.Context, id wave.ID) (bool, error)
+	// Lock takes the wave's row lock for the current unit of work, waiting
+	// for it: a writer that decides on the wave's routes (wave completion)
+	// holds the wave before it reads them (ADR 0022). A missing wave is
+	// ErrNotFound.
+	Lock(ctx context.Context, id wave.ID) error
 }
 
 // RouteRepository persists Route aggregates with their stops and attempts.
