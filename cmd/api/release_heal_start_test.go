@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -57,6 +58,68 @@ func bothReleased(t *testing.T, d usecases.Deps) (bool, string) {
 	r2, err := d.Routes.Get(context.Background(), "route-2")
 	must(t, err)
 	return r1.State() == route.StateReleased && r2.State() == route.StateReleased, string(r1.State()) + "/" + string(r2.State())
+}
+
+// recorder keeps every slog record it handles.
+type recorder struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (r *recorder) Enabled(context.Context, slog.Level) bool { return true }
+
+func (r *recorder) Handle(_ context.Context, rec slog.Record) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.records = append(r.records, rec.Clone())
+	return nil
+}
+
+func (r *recorder) WithAttrs([]slog.Attr) slog.Handler { return r }
+func (r *recorder) WithGroup(string) slog.Handler      { return r }
+
+func (r *recorder) find(msg string) (slog.Record, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, rec := range r.records {
+		if rec.Message == msg {
+			return rec, true
+		}
+	}
+	return slog.Record{}, false
+}
+
+// A heal pass that released routes is a normal outcome: INFO, never WARN,
+// with the count.
+func TestReleaseHealDoneIsLoggedAtInfoWithTheCount(t *testing.T) {
+	d := plannedRoutesOfAnInactivePartner(t)
+	rec := &recorder{}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		releaseHealLoop(ctx, slog.New(rec), usecases.NewReleaseRoutesOfInactivePartners(d), time.Hour, usecases.ReleaseBatch)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	got, ok := rec.find("route release heal done")
+	for ; !ok && time.Now().Before(deadline); got, ok = rec.find("route release heal done") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if !ok {
+		t.Fatal("no \"route release heal done\" record")
+	}
+	var released int64
+	got.Attrs(func(a slog.Attr) bool {
+		if a.Key == "released" {
+			released = a.Value.Int64()
+		}
+		return true
+	})
+	if got.Level != slog.LevelInfo || released != 2 {
+		t.Fatalf("level %s released %d, want INFO and 2", got.Level, released)
+	}
 }
 
 // startReleaseHeal runs the real heal use case with the full batch at once:
