@@ -121,12 +121,17 @@ func TestSkipWarnInterval(t *testing.T) {
 
 func TestNewAnalyticsConsumerWiring(t *testing.T) {
 	c := NewAnalyticsConsumer([]string{"localhost:1"}, OwnTopics(), AnalyticsDLQTopic, "group-x", &fakeProjection{}, nil)
-	if c.Topic != OwnEventsTopic || c.DLQTopic != AnalyticsDLQTopic || c.Reader == nil || c.DLQ == nil || c.Logger == nil {
+	if c.Topic != OwnEventsTopic || c.DLQTopic != AnalyticsDLQTopic || c.Reader != nil || c.DLQ == nil || c.Logger == nil {
 		t.Fatalf("consumer = %+v", c)
 	}
-	r, ok := c.Reader.(*kafkago.Reader)
-	if !ok || !reflect.DeepEqual(r.Config().GroupTopics, OwnTopics()) || r.Config().GroupID != "group-x" || r.Config().Topic != "" {
-		t.Fatalf("the reader must subscribe the group to both own topics, config = %+v", c.Reader)
+	// The reader is built by Run after the topic wait (ADR 0023): the
+	// constructor only holds the config it will be built from.
+	cfg := c.lazy.cfg
+	if !reflect.DeepEqual(cfg.GroupTopics, OwnTopics()) || cfg.GroupID != "group-x" || cfg.Topic != "" {
+		t.Fatalf("the reader must subscribe the group to both own topics, config = %+v", cfg)
+	}
+	if !reflect.DeepEqual(c.wait.topics, OwnTopics()) {
+		t.Fatalf("the wait must cover both own topics, got %v", c.wait.topics)
 	}
 	want := []string{"retailnetwork.last-mile-delivery.events", "retailnetwork.last-mile-delivery.analytics"}
 	if !reflect.DeepEqual(OwnTopics(), want) || AnalyticsDLQTopic != "retailnetwork.last-mile-delivery.analytics.dlq" {

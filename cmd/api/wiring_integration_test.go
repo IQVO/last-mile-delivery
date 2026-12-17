@@ -46,10 +46,10 @@ func getJSON(t *testing.T, url string) (int, map[string]any) {
 // TestRunBootsTheRealServiceAndReportsADeadBroker boots run(ctx) with its real
 // wiring against testcontainers Postgres and Kafka and drives it only through
 // REST and Kafka. It asserts the Postgres rows and the exact CloudEvents on the
-// output topic, then stops Kafka: /readyz must answer 503 dependency-unavailable
-// while /healthz stays 200 and writes are still accepted, and the service must
-// then exit naming the dead worker. It runs last in the binary
-// because it kills the broker.
+// output topic, then stops Kafka: /readyz must answer 503 (never naming
+// postgres) while /healthz stays 200 and writes are still accepted, and the
+// service must then exit naming the dead worker, its HTTP server already shut
+// down. It runs last in the binary because it kills the broker.
 func TestRunBootsTheRealServiceAndReportsADeadBroker(t *testing.T) {
 	brokers := kafkatest.Brokers(t)
 	for _, topic := range []string{inboundkafka.LinehaulTopic, inboundkafka.TopologyTopic, inboundkafka.ShippingTopic, outboundkafka.EventsTopic, outboundkafka.AnalyticsTopic} {
@@ -60,7 +60,7 @@ func TestRunBootsTheRealServiceAndReportsADeadBroker(t *testing.T) {
 	t.Setenv("DATABASE_URL", dbURL)
 	t.Setenv("KAFKA_BROKERS", strings.Join(brokers, ","))
 	t.Setenv("HTTP_ADDR", addr)
-	t.Setenv("SHUTDOWN_DRAIN_DELAY", "0s")
+	t.Setenv("SHUTDOWN_DRAIN_DELAY", "20s")
 	t.Setenv("OUTBOX_RELAY_INTERVAL", "50ms")
 	t.Setenv("LOG_LEVEL", "warn")
 	for _, env := range []string{linehaulGroupEnv, topologyGroupEnv, shippingGroupEnv} {
@@ -108,16 +108,39 @@ func TestRunBootsTheRealServiceAndReportsADeadBroker(t *testing.T) {
 		t.Fatalf("event on the topic\n got  %s (key %s)\n want %s (key %s)", got.Value, got.Key, want, waveID)
 	}
 
-	// Kill Kafka. While the process is still up, /readyz must turn 503
-	// dependency-unavailable naming only kafka, /healthz must stay 200 (liveness
-	// never asks a dependency) and a write is still accepted (the outbox holds
-	// it). Then the consumers and the relay lose their broker and the service
-	// EXITS naming the dead worker, so the orchestrator restarts it instead of
-	// leaving a pod alive whose consumers will never come back.
+	// Kill Kafka. A consumer meets the dead broker within about a second
+	// (connection refused is fatal) and the service starts its ordered exit:
+	// /readyz turns 503, traffic drains for SHUTDOWN_DRAIN_DELAY, the server
+	// shuts down, the workers stop and the Postgres pool closes last. The long
+	// drain below keeps the process serving while the test looks at it, so
+	// every check here holds whichever of the Kafka probe or the drain gate
+	// answers first:
+	//   - /readyz is 503, either dependency-unavailable naming only kafka or
+	//     the drain gate's not_ready. It never names postgres, because the
+	//     pool is still open while the server answers;
+	//   - /healthz stays 200 (liveness never asks a dependency);
+	//   - a write is still accepted (the outbox holds the event).
+	// Then run EXITS naming the dead worker, so the orchestrator restarts it,
+	// and its HTTP listener is closed by then.
 	kafkatest.Stop(t)
-	eventually(t, "/readyz 503 dependency-unavailable with Kafka stopped", func() bool {
+	assertOrderedExitAfterBrokerDeath(t, base, c, done)
+}
+
+// assertOrderedExitAfterBrokerDeath holds the checks made once Kafka is
+// stopped, described in the test above.
+func assertOrderedExitAfterBrokerDeath(t *testing.T, base string, c *client, done <-chan error) {
+	t.Helper()
+	eventually(t, "/readyz 503 with Kafka stopped", func() bool {
 		code, body := getJSON(t, base+"/readyz")
-		return code == http.StatusServiceUnavailable && body["type"] == "dependency-unavailable" && body["detail"] == "not ready: kafka"
+		if code != http.StatusServiceUnavailable {
+			return false
+		}
+		drainGate := body["status"] == "not_ready"
+		kafkaOnly := body["type"] == "dependency-unavailable" && body["detail"] == "not ready: kafka"
+		if !drainGate && !kafkaOnly {
+			t.Fatalf("/readyz with Kafka stopped and Postgres up answered %v, want not_ready or dependency-unavailable naming only kafka", body)
+		}
+		return true
 	})
 	if code, _ := getJSON(t, base+"/healthz"); code != http.StatusOK {
 		t.Fatalf("/healthz with Kafka stopped = %d, want 200", code)
@@ -132,6 +155,10 @@ func TestRunBootsTheRealServiceAndReportsADeadBroker(t *testing.T) {
 		}
 	case <-time.After(120 * time.Second):
 		t.Fatal("run did not exit after Kafka went away")
+	}
+	if res, err := http.Get(base + "/healthz"); err == nil {
+		_ = res.Body.Close()
+		t.Fatalf("the HTTP server still answers (%d) after run returned; it must be shut down before the pool closes", res.StatusCode)
 	}
 }
 
