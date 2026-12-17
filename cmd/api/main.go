@@ -152,10 +152,13 @@ func startOutboxRelay(store outboxrelay.Store, brokers []string, logger *slog.Lo
 	return w, stop
 }
 
-// serveUntilSignal serves HTTP until a signal or a worker dies. On a signal it
-// flips /readyz to not-ready, waits for traffic to drain, shuts the server down
-// and then stops the consumers and the relay. A worker that dies makes the
-// process exit so the orchestrator restarts it.
+// serveUntilSignal serves HTTP until a signal arrives, a worker dies or the
+// server fails. Every one of these exits takes the same ordered path
+// (shutDownInOrder): /readyz turns not-ready, traffic drains, the server shuts
+// down, then the consumers and the relay stop. run closes the Postgres pool
+// only after this returns, so the pool is never closed under a server that
+// still answers. A worker that dies makes the process exit with an error
+// naming it, so the orchestrator restarts it.
 func serveUntilSignal(ctx context.Context, logger *slog.Logger, httpServer *http.Server, readiness *inboundhttp.Readiness,
 	consumers []*worker, closeConsumers func(), relay *worker, closeRelay func(),
 ) error {
@@ -170,20 +173,31 @@ func serveUntilSignal(ctx context.Context, logger *slog.Logger, httpServer *http
 	sigCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	died := watchWorkers(append([]*worker{relay}, consumers...)...)
+	var cause error
+	drain := true
 	select {
 	case err := <-errCh:
-		closeConsumers()
-		closeRelay()
-		return err
+		// The server is not serving, so there is no traffic to drain.
+		cause, drain = err, false
 	case name := <-died:
-		closeConsumers()
-		closeRelay()
-		return fmt.Errorf("%s stopped unexpectedly: exiting so the orchestrator restarts the service", name)
+		cause = fmt.Errorf("%s stopped unexpectedly: exiting so the orchestrator restarts the service", name)
 	case <-sigCtx.Done():
 	}
+	err := shutDownInOrder(logger, httpServer, readiness, drain, consumers, closeConsumers, relay, closeRelay)
+	if cause != nil {
+		return cause
+	}
+	return err
+}
 
+// shutDownInOrder flips /readyz to not-ready, waits SHUTDOWN_DRAIN_DELAY when
+// drain is set, shuts the HTTP server down, then stops the consumers and the
+// relay and waits for each. It returns the server's shutdown error.
+func shutDownInOrder(logger *slog.Logger, httpServer *http.Server, readiness *inboundhttp.Readiness, drain bool,
+	consumers []*worker, closeConsumers func(), relay *worker, closeRelay func(),
+) error {
 	readiness.SetNotReady()
-	if delay := shutdownDrainDelay(logger); delay > 0 {
+	if delay := shutdownDrainDelay(logger); drain && delay > 0 {
 		logger.Info("shutdown: readiness flipped to not-ready; waiting for traffic to drain", "drain_delay", delay.String())
 		time.Sleep(delay)
 	}

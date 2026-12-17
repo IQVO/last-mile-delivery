@@ -21,7 +21,7 @@ unless the orchestrator overrules them.
 | Package | Aggregate (root id) | States | Raises |
 |---|---|---|---|
 | `internal/domain/wave` | DeliveryWave (`waveId`) | OPEN, INDUCTION_CLOSED, DISPATCHED, COMPLETED, CANCELLED | DeliveryWaveScheduled, DeliveryWaveCapacityChanged, DeliveryWaveCancelled |
-| `internal/domain/route` | Route (`routeId`) | PLANNED, OUT_FOR_DELIVERY, COMPLETED | RoutePlanned, PackageOutForDelivery, DeliveryAttempted |
+| `internal/domain/route` | Route (`routeId`) | PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED (ADR 0021), RELEASED (ADR 0022) | RoutePlanned, PackageOutForDelivery, PackagePickupOut, DeliveryAttempted, StopEtaWindowAssigned, PackageNotAttempted, RouteReleased |
 | `internal/domain/partner` | DeliveryServicePartner (`dspId`) | ACTIVE, INACTIVE | none |
 | `internal/domain/history` | PackageAttemptHistory (`trackingNumber`) | AT_STATION, INDUCTED, DELIVERED, RETURN_INITIATED | PackageInductionDeferred, PackageReturnInitiated |
 | `internal/domain/shared` | none | none | the Event interface, Header, shared errors, id and text checks |
