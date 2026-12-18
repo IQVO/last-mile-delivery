@@ -34,12 +34,18 @@ service runs: the process, the outbox relay, the HTTP edge and the readiness gat
   `dependency-unavailable` naming it.
 - **Shutdown.** `/readyz` 503, `SHUTDOWN_DRAIN_DELAY`, drain HTTP, stop consumers and relay, close the pool. A signal
   and a dead worker both take this path; a server that failed to listen skips the drain delay.
+- **Other binaries.** `cmd/lm-projector` (ADR 0012) follows the same rule with its own order: `/readyz` 503, shut the
+  admin server down, cancel the analytics consumer and wait for its message in flight, close the analytical pool. A
+  signal, a failed consumer and a failed admin server all take it; a failure is returned afterwards (exit non-zero).
+  `cmd/lm-reports`, `cmd/mcp` and `cmd/a2a` run no worker: their only early exit is their own server failing to
+  serve, so nothing answers on the pool when it closes.
 
 ## Consequences
 
 - The real-wiring test (`cmd/api/wiring_integration_test.go`) stops the broker and asserts a 503 that never names
   Postgres, the 200 on `/healthz`, an accepted write (the outbox holds it), the exit of the service and a closed
-  listener once `run` returned. `cmd/api/worker_death_test.go` pins the order without Docker.
+  listener once `run` returned. `cmd/api/worker_death_test.go` pins the order without Docker;
+  `cmd/lm-projector/shutdown_test.go` does the same for the projector.
 - Helm chart, Secrets and pod hardening are out of scope here (`docs/before-first-release.md`, rows 5 to 9).
 
 ## Update 2026-11-20
