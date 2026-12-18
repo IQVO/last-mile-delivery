@@ -161,6 +161,8 @@ published (`RoutePlanned.stopCount`) and the declared cost is published (`WaveCo
   `:8091`, `/healthz` and `/readyz`), `LOG_LEVEL`, `OTEL_SERVICE_NAME` (default `last-mile-delivery-projector`),
   `OTEL_EXPORTER_OTLP_ENDPOINT`, `SERVICE_VERSION`, `ENVIRONMENT`. It never opens the OLTP database. The migrations are
   embedded (`analytics/migrations.go`, `//go:embed migrations/*.sql`), so there is no `ANALYTICS_MIGRATIONS_PATH`.
+  It stops in order on a signal, a failed consumer or a failed admin server alike: `/readyz` 503, admin server shut
+  down, consumer cancelled and waited for, analytical pool closed last (ADR 0005, "Other binaries").
 - `cmd/lm-reports`: read-only HTTP on `HTTP_ADDR` (default `:8092`): `GET /reports/route-efficiency`,
   `GET /reports/attempt-outcomes`, `GET /reports/wave-utilisation`, `GET /reports/freshness`, `/healthz`, `/readyz`
   (analytical-database ping). It reads `ANALYTICS_READER_DATABASE_URL`, falling back to `ANALYTICS_DATABASE_URL` for
