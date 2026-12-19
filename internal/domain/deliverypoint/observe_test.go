@@ -170,18 +170,28 @@ func TestAnExpiredFlagClosesAndTheNextPairReopensIt(t *testing.T) {
 func TestAnOlderReportKeepsTheWindowAnchoredAtTheNewestAttempt(t *testing.T) {
 	p := fresh(t)
 	notHome(t, p, "route-1", "TRK-1", days(100))
-	notHome(t, p, "route-2", "TRK-2", days(101)) // flagged
-	// A late report of an attempt made 90 days before the newest one: the window
-	// is measured from the newest attempt time, so the strikes of day 100 and 101
-	// stay and the late package is told on its own.
-	ev := flagged(t, notHome(t, p, "route-3", "TRK-3", days(11)))
-	if !reflect.DeepEqual(ev.TrackingNumbers, []string{"TRK-3"}) || ev.Failures != 3 || !p.LastAttemptAt().Equal(days(101)) {
-		t.Fatalf("event = %+v, snapshot = %+v", ev, p.Snapshot())
+	flagged(t, notHome(t, p, "route-2", "TRK-2", days(101)))
+	// A late report of an attempt made 90 days before the newest one: the window is measured from the newest
+	// attempt time, so the strikes of day 100 and 101 stay and the late attempt is already outside the window:
+	// it is tallied but opens no strike and tells nobody (OBS-1, ADR 0014 and 0018).
+	wantNoEvent(t, notHome(t, p, "route-3", "TRK-3", days(11)))
+	if p.OpenStrikes() != 2 || p.Attempts() != 3 || p.FailedNotHome() != 3 || !p.LastAttemptAt().Equal(days(101)) {
+		t.Fatalf("an attempt older than the window must be tallied and not struck: %+v", p.Snapshot())
 	}
-	// The stale strike is dropped by the next observation.
-	ev = flagged(t, notHome(t, p, "route-4", "TRK-4", days(102)))
+	// At the boundary (60 days before the newest) it still counts and is told on its own.
+	ev := flagged(t, notHome(t, p, "route-4", "TRK-4", days(41)))
 	if !reflect.DeepEqual(ev.TrackingNumbers, []string{"TRK-4"}) || ev.Failures != 3 {
 		t.Fatalf("event = %+v", ev)
+	}
+}
+
+// A late package of a visit whose strike is still open joins that strike: the visit itself is inside the window.
+func TestALatePackageOfAnOpenVisitStillJoinsItsStrike(t *testing.T) {
+	p := fresh(t)
+	notHome(t, p, "route-1", "TRK-1", days(100))
+	notHome(t, p, "route-1", "TRK-9", days(10))
+	if got := p.Snapshot().Strikes; len(got) != 1 || !reflect.DeepEqual(got[0].TrackingNumbers, []string{"TRK-1", "TRK-9"}) {
+		t.Fatalf("a late package of an open visit joins its strike: %+v", got)
 	}
 }
 
