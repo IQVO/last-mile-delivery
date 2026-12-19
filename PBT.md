@@ -79,3 +79,5 @@
 ## Mutation check
 
 Each property was checked by breaking the code under test and running the targeted tests at 1000 rapid checks (46 mutants over the wave, route, history, partner, delivery-point and shared aggregates, the Kafka consumers, the REST problem content type and the MCP/A2A adapters). The first run left five survivors, each closed by strengthening the oracle or the generator: `Restore` accepting `assignedStops > stopCapacity` (new wave corruption), `Restore` accepting a CLOSED route with no NOT_ATTEMPTED attempt (new route corruption property), the strike ring size and a delivery wiping the strikes of its own route (more routes in the generator, an explicit delivery check), and the `ValidID` length boundary (explicit boundary lengths).
+
+- cloudevents.Decode tolerates member order and numbers beyond float64 inside `data` (harness-template decision 0003): the SDK failed the envelope, dropped the members after `data` or cut `data` short, so a valid event was rejected as not-a-CloudEvent. `cloudevents_order_test.go` pins it.
