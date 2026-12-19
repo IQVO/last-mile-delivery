@@ -87,10 +87,9 @@ func (m *pmModel) pmDraw(t *rapid.T) Observation {
 		base = propStart
 	}
 	window := StrikeWindowDays * 24 * time.Hour
-	// Observation OBS-1 (PBT.md): an attempt reported more than StrikeWindowDays
-	// before the newest one is struck after its own expiry step; the generator
-	// stays inside the window, so the current behaviour is not pinned.
-	o.At = base.Add(rapid.SampledFrom([]time.Duration{0, 0, time.Hour, time.Hour, 24 * time.Hour, 24 * time.Hour, 20 * 24 * time.Hour, window, window + time.Hour, -time.Hour, -window}).Draw(t, "offset"))
+	// -window is the boundary that still counts; -window - 1h and -window - 20 days are reported more than
+	// the window before the newest attempt and must not open a strike.
+	o.At = base.Add(rapid.SampledFrom([]time.Duration{0, 0, time.Hour, time.Hour, 24 * time.Hour, 24 * time.Hour, 20 * 24 * time.Hour, window, window + time.Hour, -time.Hour, -window, -window - time.Hour, -window - 20*24*time.Hour}).Draw(t, "offset"))
 	switch rapid.IntRange(0, 29).Draw(t, "fault") {
 	case 0:
 		o.RouteID = "has space"
@@ -119,7 +118,7 @@ func (m *pmModel) apply(o Observation, now time.Time) []shared.Event {
 	}
 	m.expire(ref)
 	m.tally(o)
-	own := m.strike(o, at)
+	own := m.strike(o, at, ref)
 	// 4. a delivery by a route with no open strike clears the point
 	if o.Outcome == route.OutcomeDelivered && own < 0 {
 		if len(m.strikes) > 0 {
@@ -167,18 +166,24 @@ func (m *pmModel) tally(o Observation) {
 
 // strike: 3. a counted failure opens a strike for its route or joins it. It
 // returns the index of the route's strike that was open before (-1: none).
-func (m *pmModel) strike(o Observation, at time.Time) int {
+func (m *pmModel) strike(o Observation, at, ref time.Time) int {
 	own := slices.IndexFunc(m.strikes, func(s pmStrike) bool { return s.route == o.RouteID })
-	if c, ok := pmCategory(o); ok {
-		if own < 0 {
-			m.strikes = append(m.strikes, pmStrike{route: o.RouteID, packages: []string{o.TrackingNumber}, category: c, at: at})
-			if len(m.strikes) > MaxStrikes {
-				m.strikes = m.strikes[1:]
-				m.cov.ran("ring-evicted")
-			}
-		} else if s := &m.strikes[own]; !slices.Contains(s.packages, o.TrackingNumber) && len(s.packages) < MaxStrikePackages {
+	c, counted := pmCategory(o)
+	switch {
+	case !counted:
+	case own >= 0:
+		if s := &m.strikes[own]; !slices.Contains(s.packages, o.TrackingNumber) && len(s.packages) < MaxStrikePackages {
 			s.packages = append(s.packages, o.TrackingNumber)
 			m.cov.ran("joined-strike")
+		}
+	case at.Before(ref.AddDate(0, 0, -StrikeWindowDays)):
+		// older than the window from the newest attempt: it does not count (ADR 0014, ADR 0018)
+		m.cov.ran("backdated-not-struck")
+	default:
+		m.strikes = append(m.strikes, pmStrike{route: o.RouteID, packages: []string{o.TrackingNumber}, category: c, at: at})
+		if len(m.strikes) > MaxStrikes {
+			m.strikes = m.strikes[1:]
+			m.cov.ran("ring-evicted")
 		}
 	}
 	return own
@@ -397,7 +402,7 @@ func TestPointModelProp(t *testing.T) { runPointModel(t, nil) }
 func TestPointModelPropCoverage(t *testing.T) {
 	cov := newModelCoverage()
 	runPointModel(t, cov)
-	for _, c := range []string{"refused:Observe", "ok:Observe:DELIVERED", "ok:Observe:FAILED", "ok:Observe:COLLECTED", "expired", "ring-evicted", "joined-strike", "reset-by-delivery", "events>1"} {
+	for _, c := range []string{"refused:Observe", "ok:Observe:DELIVERED", "ok:Observe:FAILED", "ok:Observe:COLLECTED", "expired", "ring-evicted", "joined-strike", "reset-by-delivery", "events>1", "backdated-not-struck"} {
 		cov.declare(c)
 	}
 	cov.require(t, "flagged", "flagged:ACCESS_PROBLEM", "flagged:NOT_HOME", "ring-full")

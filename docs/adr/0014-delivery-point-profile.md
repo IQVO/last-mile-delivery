@@ -134,3 +134,13 @@ periodic job, so decay is evaluated lazily at the next observation.
 
 Item 7 of the Decision (read-only exposure) is not in the code. There is no `GET /delivery-points/{stopKey}` (`getDeliveryPoint`) in `apis/openapi.yaml` or `internal/adapters/inbound/http`, `WaveStop` has no `deliveryPoint` object (`apis/openapi.yaml`, schema `WaveStop`: `stopKey`, `destinationPostalPrefix`, `trackingNumbers`), and `internal/adapters/inbound/mcp` returns no such object from `get_wave_stops`. PR #57, which added this ADR, changed `apis/openapi.yaml` only for `outcomeDetail`.
 The profile itself is built: `internal/domain/deliverypoint` (aggregate, `Observe`, `DeliveryPointFlagged`), `internal/application/usecases/delivery_points.go` (the `RecordAttempt` step) and `internal/adapters/outbound/postgres/delivery_points.go`. `ports.DeliveryPointRepository.GetMany` exists with Postgres and in-memory implementations, but no use case calls it.
+
+## Addendum 2026-12-19: an attempt older than the window opens no strike
+
+Step 3 appended the strike of a counted failure after step 1 had expired the old ones, so an attempt reported
+more than `StrikeWindowDays` before the newest attempt at the point (an out-of-order driver instant) counted,
+could open the flag and raised `DeliveryPointFlagged` until the next observation dropped it. That contradicts
+the rule this ADR and ADR 0018 state (a strike older than the window, measured from the newest attempt time,
+does not count) and the event's AsyncAPI description. Step 3 now opens no strike when the attempt is older than
+`ref - StrikeWindow` (`ref` of step 1); the attempt is still tallied (step 2) and `lastAttemptAt` still takes the
+newest instant. A late package of a visit whose strike is still open joins that strike as before.

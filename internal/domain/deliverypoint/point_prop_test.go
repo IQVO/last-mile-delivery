@@ -87,7 +87,7 @@ func (m *propPointModel) survivors(strikes []Strike, o Observation, ref time.Tim
 	if o.Outcome == route.OutcomeDelivered && !own {
 		return nil
 	}
-	if _, counted := o.counted(); counted && !own && len(kept) >= MaxStrikes {
+	if _, counted := o.counted(); counted && !own && len(kept) >= MaxStrikes && !o.At.UTC().Before(cutoff) {
 		return kept[1:] // the ring evicts its oldest strike to make room for this one
 	}
 	return kept
@@ -95,14 +95,6 @@ func (m *propPointModel) survivors(strikes []Strike, o Observation, ref time.Tim
 
 func (m *propPointModel) observe(t *rapid.T) {
 	o := propObservation(t)
-	// Observation OBS-1 (PBT.md): an attempt reported more than StrikeWindowDays
-	// before the newest one seen is struck AFTER the expiry step of its own
-	// Observe, so it counts (and can flag) until the next observation drops it.
-	// Whether that is intended is the owner's call: the generator keeps reported
-	// instants inside the window of the newest one.
-	if floor := m.last.AddDate(0, 0, -StrikeWindowDays); !o.At.IsZero() && o.At.Before(floor) {
-		o.At = floor
-	}
 	m.now = m.now.Add(time.Minute)
 	before := m.p.Snapshot()
 	events, err := m.p.Observe(o, m.now)

@@ -62,7 +62,7 @@ func (p *Profile) Observe(o Observation, now time.Time) ([]shared.Event, error) 
 	p.expire(ref)
 	p.tally(o)
 	if c, ok := o.counted(); ok {
-		p.strike(o, c, at)
+		p.strike(o, c, at, ref)
 	}
 	if o.Outcome == route.OutcomeDelivered && !p.hasStrike(o.RouteID) {
 		p.strikes, p.flaggedAt = nil, time.Time{}
@@ -82,12 +82,16 @@ func later(a, b time.Time) time.Time {
 // expire drops the strikes older than the window and closes the flag when fewer
 // than FlagAfterStrikes remain (step 1).
 func (p *Profile) expire(ref time.Time) {
-	cutoff := ref.AddDate(0, 0, -StrikeWindowDays)
+	cutoff := windowStart(ref)
 	p.strikes = slices.DeleteFunc(p.strikes, func(s Strike) bool { return s.At.Before(cutoff) })
 	if len(p.strikes) < FlagAfterStrikes {
 		p.flaggedAt = time.Time{}
 	}
 }
+
+// windowStart is the oldest instant a strike may have and still count, measured
+// from the newest attempt time ref (ADR 0014).
+func windowStart(ref time.Time) time.Time { return ref.AddDate(0, 0, -StrikeWindowDays) }
 
 // tally counts the attempt (step 2). Counters saturate at shared.MaxInt32.
 func (p *Profile) tally(o Observation) {
@@ -123,17 +127,23 @@ func (p *Profile) hasStrike(routeID string) bool {
 // strike records a counted failure (step 3, ADR 0018): the first one of a route
 // opens a strike and the ring keeps the newest MaxStrikes; a later one of the
 // same route joins that strike, so a visit names every package that failed in it.
-func (p *Profile) strike(o Observation, c Category, at time.Time) {
+// An attempt reported more than the window before the newest attempt ref opens
+// no strike: it is already older than the window, so it does not count (it stays
+// in the tally).
+func (p *Profile) strike(o Observation, c Category, at, ref time.Time) {
 	i := slices.IndexFunc(p.strikes, func(s Strike) bool { return s.RouteID == o.RouteID })
-	if i < 0 {
-		p.strikes = append(p.strikes, Strike{RouteID: o.RouteID, TrackingNumbers: []string{o.TrackingNumber}, Category: c, At: at})
-		if len(p.strikes) > MaxStrikes {
-			p.strikes = slices.Clone(p.strikes[1:])
+	if i >= 0 {
+		if k := &p.strikes[i]; len(k.TrackingNumbers) < MaxStrikePackages && !slices.Contains(k.TrackingNumbers, o.TrackingNumber) {
+			k.TrackingNumbers = append(k.TrackingNumbers, o.TrackingNumber)
 		}
 		return
 	}
-	if k := &p.strikes[i]; len(k.TrackingNumbers) < MaxStrikePackages && !slices.Contains(k.TrackingNumbers, o.TrackingNumber) {
-		k.TrackingNumbers = append(k.TrackingNumbers, o.TrackingNumber)
+	if at.Before(windowStart(ref)) {
+		return
+	}
+	p.strikes = append(p.strikes, Strike{RouteID: o.RouteID, TrackingNumbers: []string{o.TrackingNumber}, Category: c, At: at})
+	if len(p.strikes) > MaxStrikes {
+		p.strikes = slices.Clone(p.strikes[1:])
 	}
 }
 
