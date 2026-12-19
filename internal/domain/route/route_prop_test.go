@@ -77,15 +77,22 @@ func (w *propWorld) planning() Planning {
 }
 
 // propRouteModel is the oracle of one Route: state, version and the attempts
-// the documented rules say it holds.
+// the documented rules say it holds. The identity is the Plan input (route-1,
+// wave-1, dsp-1, node-ds-01) written down as literals.
 type propRouteModel struct {
 	r        *Route
+	cov      *modelCoverage
 	world    *propWorld
 	state    State
 	version  int64
 	attempts []Attempt
 	now      time.Time
 }
+
+const (
+	propRouteID   ID     = "route-1"
+	propStationID string = "node-ds-01"
+)
 
 func (m *propRouteModel) packages() []string {
 	var out []string
@@ -109,11 +116,14 @@ func propIsAny(err error, want []error) bool {
 	return err != nil && slices.ContainsFunc(want, func(w error) bool { return errors.Is(err, w) })
 }
 
+func propNoEvents(shared.Header) []shared.Event { return nil }
+
 // step runs one command and compares it with the model: want lists the
 // sentinels the command breaks (any one is an acceptable refusal, which must
 // change nothing and raise nothing); empty means it must succeed at version+1
-// raising exactly the named events, all carrying that version.
-func (m *propRouteModel) step(t *rapid.T, name string, run func(time.Time) ([]shared.Event, error), want []error, events []string, accept func()) {
+// raising exactly the events expect builds from the model under the header of
+// that version and instant.
+func (m *propRouteModel) step(t *rapid.T, name string, run func(time.Time) ([]shared.Event, error), want []error, expect func(shared.Header) []shared.Event, accept func()) {
 	m.now = m.now.Add(time.Minute)
 	before := m.r.Snapshot()
 	got, err := run(m.now)
@@ -124,23 +134,67 @@ func (m *propRouteModel) step(t *rapid.T, name string, run func(time.Time) ([]sh
 		if len(got) != 0 || !reflect.DeepEqual(before, m.r.Snapshot()) {
 			t.Fatalf("%s: a refused command raised %d events or changed the route", name, len(got))
 		}
+		m.cov.ran("refused:" + name)
+		if len(want) == 1 {
+			m.cov.ran("refused:" + name + ":" + want[0].Error())
+		}
 		return
 	}
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
 	m.version++
-	names := make([]string, 0, len(got))
-	for _, e := range got {
-		names = append(names, e.EventName())
-		if e.AggregateVersion() != m.version || e.SubjectID() != string(m.r.ID()) {
-			t.Fatalf("%s: event %s carries version %d and subject %s, want %d and %s", name, e.EventName(), e.AggregateVersion(), e.SubjectID(), m.version, m.r.ID())
-		}
-	}
-	if !slices.Equal(names, events) || m.r.Version() != m.version {
-		t.Fatalf("%s: raised %v at version %d, want %v at %d", name, names, m.r.Version(), events, m.version)
+	if wantEvents := expect(shared.Header{Version: m.version, At: m.now}); !reflect.DeepEqual(got, wantEvents) {
+		t.Fatalf("%s: raised %+v, want %+v", name, got, wantEvents)
 	}
 	accept()
+	m.cov.ran("ok:" + name)
+}
+
+// gate keeps the commands that end a PLANNED route early (release) rare: three
+// times in four the step starts the route instead, so the deep states are
+// reached.
+func (m *propRouteModel) gate(t *rapid.T, run func(*rapid.T)) {
+	if m.state == StatePlanned && rapid.IntRange(0, 3).Draw(t, "endEarly") != 0 {
+		m.start(t)
+		return
+	}
+	run(t)
+}
+
+// startEvents is what Start raises: one PackageOutForDelivery or
+// PackagePickupOut per package in stop order, then one StopEtaWindowAssigned
+// per stop when at least MinEtaSpan of the wave's window is left. The ETA
+// bounds are EtaWindows' (its own contract is TestEtaWindowsProp); route id,
+// stop number, stop key and packages come from the model.
+func (m *propRouteModel) startEvents(h shared.Header) []shared.Event {
+	var events []shared.Event
+	refs := make([]StopRef, 0, len(m.world.stops))
+	for _, s := range m.world.stops {
+		refs = append(refs, StopRef{No: s.No, StopKey: m.world.keys[s.TrackingNumbers[0]], TrackingNumbers: slices.Clone(s.TrackingNumbers)})
+		for _, tn := range s.TrackingNumbers {
+			if m.world.kinds[tn] == wave.KindPickup {
+				events = append(events, PackagePickupOut{Header: h, RouteID: propRouteID, TrackingNumber: tn, StopKey: m.world.keys[tn], StationNodeID: propStationID, At: h.At})
+				continue
+			}
+			events = append(events, PackageOutForDelivery{Header: h, RouteID: propRouteID, TrackingNumber: tn, StationNodeID: propStationID, At: h.At})
+		}
+	}
+	start, end := propDay.Add(6*time.Hour), propDay.Add(14*time.Hour)
+	if end.Sub(propMaxTime(h.At, start)) < MinEtaSpan {
+		return events
+	}
+	windows := EtaWindows(EtaInput{Now: h.At, WindowStart: start, WindowEnd: end, Stops: refs})
+	if len(windows) != len(refs) {
+		panic(fmt.Sprintf("EtaWindows gave %d windows for %d stops", len(windows), len(refs)))
+	}
+	for i, e := range windows {
+		events = append(events, StopEtaWindowAssigned{
+			Header: h, RouteID: propRouteID, StopNo: refs[i].No, StopKey: refs[i].StopKey, TrackingNumbers: refs[i].TrackingNumbers,
+			EtaStart: e.Start, EtaEnd: e.End,
+		})
+	}
+	return events
 }
 
 func (m *propRouteModel) start(t *rapid.T) {
@@ -156,18 +210,13 @@ func (m *propRouteModel) start(t *rapid.T) {
 	if nilWave {
 		wv = nil
 	}
-	var events []string
-	for _, tn := range m.packages() {
-		events = append(events, map[bool]string{true: "PackagePickupOut", false: "PackageOutForDelivery"}[m.world.kinds[tn] == wave.KindPickup])
-	}
-	m.now = propDay.Add(time.Duration(rapid.IntRange(0, 900).Draw(t, "startMinute")) * time.Minute)
-	from := propMaxTime(m.now.Add(time.Minute), propDay.Add(6*time.Hour))
-	if span := propDay.Add(14 * time.Hour).Sub(from); span >= MinEtaSpan {
-		for range m.world.stops {
-			events = append(events, "StopEtaWindowAssigned")
-		}
-	}
-	m.step(t, "Start", func(now time.Time) ([]shared.Event, error) { return m.r.Start(now, wv) }, want, events, func() { m.state = StateOutForDelivery })
+	// the window end minus MinEtaSpan, one minute either side of it, or a spread
+	late := propDay.Add(14*time.Hour - MinEtaSpan)
+	m.now = rapid.SampledFrom([]time.Time{
+		propDay.Add(time.Duration(rapid.IntRange(0, 900).Draw(t, "startMinute")) * time.Minute),
+		late.Add(-2 * time.Minute), late.Add(-time.Minute), late,
+	}).Draw(t, "startAt")
+	m.step(t, "Start", func(now time.Time) ([]shared.Event, error) { return m.r.Start(now, wv) }, want, m.startEvents, func() { m.state = StateOutForDelivery })
 }
 
 func propMaxTime(a, b time.Time) time.Time {
@@ -191,9 +240,29 @@ func propDrawAttempt(t *rapid.T, pkgs []string) propAttemptDraw {
 		tn:      rapid.SampledFrom(append(slices.Clone(pkgs), "TRK-X", "has space")).Draw(t, "tn"),
 		outcome: rapid.SampledFrom([]Outcome{OutcomeDelivered, OutcomeDelivered, OutcomeFailed, OutcomeFailed, OutcomeCollected, OutcomeNotAttempted, "LOST"}).Draw(t, "outcome"),
 		detail:  rapid.SampledFrom([]Detail{"", "", DetailNotHome, DetailAccessProblem, DetailOther, DetailSafePlaceUsed, "BOGUS"}).Draw(t, "detail"),
-		reason:  rapid.SampledFrom([]string{"", "nobody home", "nobody home", " padded ", strings.Repeat("r", MaxFailureReason+1)}).Draw(t, "reason"),
+		reason:  rapid.SampledFrom([]string{"", "nobody home", "nobody home", " padded ", strings.Repeat("r", MaxFailureReason), strings.Repeat("r", MaxFailureReason+1)}).Draw(t, "reason"),
 		at:      rapid.SampledFrom([]time.Time{propDay.Add(9 * time.Hour), propDay.Add(10 * time.Hour), {}}).Draw(t, "at"),
 	}
+}
+
+// propLegalAttempt is a well-formed attempt of tn for its kind: DELIVERED (with
+// or without a safe place), FAILED with a reason and any detail, or COLLECTED
+// for a PICKUP package.
+func propLegalAttempt(t *rapid.T, tn string, kind wave.Kind) propAttemptDraw {
+	a := propAttemptDraw{tn: tn, at: propDay.Add(time.Duration(rapid.IntRange(7, 12).Draw(t, "legalHour")) * time.Hour)}
+	outcomes := []Outcome{OutcomeDelivered, OutcomeFailed}
+	if kind == wave.KindPickup {
+		outcomes = append(outcomes, OutcomeCollected)
+	}
+	a.outcome = rapid.SampledFrom(outcomes).Draw(t, "legalOutcome")
+	switch a.outcome {
+	case OutcomeDelivered:
+		a.detail = rapid.SampledFrom([]Detail{"", DetailSafePlaceUsed}).Draw(t, "legalDetail")
+	case OutcomeFailed:
+		a.detail = rapid.SampledFrom([]Detail{"", DetailNotHome, DetailAccessProblem, DetailOther}).Draw(t, "legalDetail")
+		a.reason = "nobody home"
+	}
+	return a
 }
 
 // invalid says whether the documented attempt rules refuse the command: a valid
@@ -211,8 +280,16 @@ func (a propAttemptDraw) invalid(kind wave.Kind) bool {
 	return a.reason != ""
 }
 
+// attempt draws half the time a legal attempt of a route package (most of them
+// not attempted yet), else a noisy one; illegal ones must be refused.
 func (m *propRouteModel) attempt(t *rapid.T) {
-	a := propDrawAttempt(t, m.packages())
+	var a propAttemptDraw
+	if rapid.Bool().Draw(t, "legal") {
+		tn := rapid.SampledFrom(m.packages()).Draw(t, "legalTN")
+		a = propLegalAttempt(t, tn, m.world.kinds[tn])
+	} else {
+		a = propDrawAttempt(t, m.packages())
+	}
 	kind := m.world.kinds[a.tn]
 	if kind == "" {
 		kind = wave.KindDelivery
@@ -232,10 +309,16 @@ func (m *propRouteModel) attempt(t *rapid.T) {
 	} else if ok {
 		want = append(want, ErrAttemptAlreadyRecorded)
 	}
+	expect := func(h shared.Header) []shared.Event {
+		return []shared.Event{DeliveryAttempted{
+			Header: h, RouteID: propRouteID, TrackingNumber: a.tn, Outcome: a.outcome, Detail: a.detail, FailureReason: a.reason, At: a.at,
+		}}
+	}
 	m.step(t, "RecordAttempt", func(now time.Time) ([]shared.Event, error) {
 		return m.r.RecordAttempt(a.tn, kind, a.outcome, a.detail, a.reason, a.at, now)
-	}, want, []string{"DeliveryAttempted"}, func() {
+	}, want, expect, func() {
 		m.attempts = append(m.attempts, Attempt{TrackingNumber: a.tn, Outcome: a.outcome, Detail: a.detail, FailureReason: a.reason, At: a.at})
+		m.cov.ran("ok:RecordAttempt:" + string(a.outcome))
 	})
 }
 
@@ -247,12 +330,23 @@ func (m *propRouteModel) complete(t *rapid.T) {
 	if !m.allAttempted() {
 		want = append(want, ErrRouteIncomplete)
 	}
-	m.step(t, "Complete", func(time.Time) ([]shared.Event, error) { return nil, m.r.Complete() }, want, nil, func() { m.state = StateCompleted })
+	m.step(t, "Complete", func(time.Time) ([]shared.Event, error) { return nil, m.r.Complete() }, want, propNoEvents, func() { m.state = StateCompleted })
 }
 
+// closeRoute closes the route; while it is OUT_FOR_DELIVERY with packages
+// left, three times in four the step records an attempt instead, so COMPLETED
+// (every package attempted) is reached as well as CLOSED.
 func (m *propRouteModel) closeRoute(t *rapid.T) {
-	reason := rapid.SampledFrom([]string{"van broke down", "", " padded", strings.Repeat("c", MaxCloseReason+1)}).Draw(t, "reason")
-	closedAt := rapid.SampledFrom([]time.Time{propDay.Add(15 * time.Hour), {}}).Draw(t, "closedAt")
+	if m.state == StateOutForDelivery && !m.allAttempted() && rapid.IntRange(0, 3).Draw(t, "closeNow") != 0 {
+		m.attempt(t)
+		return
+	}
+	m.doClose(t)
+}
+
+func (m *propRouteModel) doClose(t *rapid.T) {
+	reason := rapid.SampledFrom([]string{"van broke down", "van broke down", "", " padded", strings.Repeat("c", MaxCloseReason), strings.Repeat("c", MaxCloseReason+1)}).Draw(t, "reason")
+	closedAt := rapid.SampledFrom([]time.Time{propDay.Add(15 * time.Hour), propDay.Add(15 * time.Hour), {}}).Draw(t, "closedAt")
 	var want []error
 	if !shared.ValidTextN(reason, MaxCloseReason) || closedAt.IsZero() {
 		want = append(want, shared.ErrValidation)
@@ -260,30 +354,44 @@ func (m *propRouteModel) closeRoute(t *rapid.T) {
 	if m.state != StateOutForDelivery || m.allAttempted() {
 		want = append(want, shared.ErrIllegalTransition)
 	}
-	var events []string
 	var skipped []Attempt
 	for _, tn := range m.packages() {
 		if _, ok := m.attemptOf(tn); !ok {
-			events = append(events, "PackageNotAttempted")
 			skipped = append(skipped, Attempt{TrackingNumber: tn, Outcome: OutcomeNotAttempted, At: closedAt})
 		}
 	}
-	m.step(t, "Close", func(now time.Time) ([]shared.Event, error) { return m.r.Close(reason, closedAt, now) }, want, events, func() {
+	expect := func(h shared.Header) []shared.Event {
+		events := make([]shared.Event, 0, len(skipped))
+		for _, a := range skipped {
+			events = append(events, PackageNotAttempted{
+				Header: h, RouteID: propRouteID, WaveID: "wave-1", TrackingNumber: a.TrackingNumber, StationNodeID: propStationID, ClosedAt: closedAt, Reason: reason,
+			})
+		}
+		return events
+	}
+	m.step(t, "Close", func(now time.Time) ([]shared.Event, error) { return m.r.Close(reason, closedAt, now) }, want, expect, func() {
 		m.state = StateClosed
 		m.attempts = append(m.attempts, skipped...)
 	})
 }
 
 func (m *propRouteModel) release(t *rapid.T) {
-	reason := rapid.SampledFrom([]ReleaseReason{ReleasePartnerDeactivated, ReleasePartnerDeactivated, "", "OTHER"}).Draw(t, "reason")
-	var want []error
-	if !reason.Valid() {
-		want = append(want, shared.ErrValidation)
-	}
-	if m.state != StatePlanned {
-		want = append(want, shared.ErrIllegalTransition)
-	}
-	m.step(t, "Release", func(now time.Time) ([]shared.Event, error) { return m.r.Release(reason, now) }, want, []string{"RouteReleased"}, func() { m.state = StateReleased })
+	m.gate(t, func(t *rapid.T) {
+		reason := rapid.SampledFrom([]ReleaseReason{ReleasePartnerDeactivated, ReleasePartnerDeactivated, "", "OTHER"}).Draw(t, "reason")
+		var want []error
+		if !reason.Valid() {
+			want = append(want, shared.ErrValidation)
+		}
+		if m.state != StatePlanned {
+			want = append(want, shared.ErrIllegalTransition)
+		}
+		expect := func(h shared.Header) []shared.Event {
+			return []shared.Event{RouteReleased{
+				Header: h, RouteID: propRouteID, WaveID: "wave-1", DSPID: "dsp-1", StationNodeID: propStationID, TrackingNumbers: m.packages(), Reason: reason,
+			}}
+		}
+		m.step(t, "Release", func(now time.Time) ([]shared.Event, error) { return m.r.Release(reason, now) }, want, expect, func() { m.state = StateReleased })
+	})
 }
 
 // stopOutcome is the derived outcome of stop no: none until every package has an
@@ -302,29 +410,61 @@ func (m *propRouteModel) stopOutcome(no int) (Outcome, bool) {
 	return out, true
 }
 
-// check holds after every action: the route agrees with the model, every
-// derived read (stop outcome, not attempted, all attempted) follows from the
-// attempts, and the route restores from its own snapshot unchanged.
+// check holds after every action: the route agrees with the model (identity,
+// stops and attempts as whole values), every derived read (stop outcome, not
+// attempted, all attempted, has package) follows from the attempts, and the
+// route restores from its own snapshot unchanged, also when every persisted
+// instant comes back in another zone.
 func (m *propRouteModel) check(t *rapid.T) {
 	r := m.r
-	if r.State() != m.state || r.Version() != m.version || len(r.Attempts()) != len(m.attempts) || r.AllAttempted() != m.allAttempted() {
-		t.Fatalf("route %s v%d with %d attempts, model %s v%d with %d", r.State(), r.Version(), len(r.Attempts()), m.state, m.version, len(m.attempts))
+	want := Snapshot{
+		ID: propRouteID, WaveID: "wave-1", DSPID: "dsp-1", StationNodeID: propStationID, State: m.state,
+		Stops: m.world.stops, Attempts: m.attempts, Version: m.version,
 	}
-	m.checkAttempts(t)
+	got := Snapshot{ID: r.ID(), WaveID: r.WaveID(), DSPID: r.DSPID(), StationNodeID: r.StationNodeID(), State: r.State(), Stops: r.Stops(), Attempts: r.Attempts(), Version: r.Version()}
+	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(r.Snapshot(), want) || r.AllAttempted() != m.allAttempted() {
+		t.Fatalf("route %+v, model %+v", got, want)
+	}
 	m.checkStops(t)
+	m.checkReads(t)
 	snap := r.Snapshot()
 	back, err := Restore(snap)
 	if err != nil || !reflect.DeepEqual(back.Snapshot(), snap) {
 		t.Fatalf("snapshot does not restore unchanged: %v", err)
 	}
+	zoned := snap
+	zoned.Attempts = slices.Clone(snap.Attempts)
+	for i := range zoned.Attempts {
+		zoned.Attempts[i].At = zoned.Attempts[i].At.In(time.FixedZone("BRT", -3*3600))
+	}
+	back, err = Restore(zoned)
+	if err != nil || !reflect.DeepEqual(back.Snapshot(), snap) {
+		t.Fatalf("a snapshot read back in another zone does not restore to the UTC one: %v", err)
+	}
 }
 
-func (m *propRouteModel) checkAttempts(t *rapid.T) {
-	for i, a := range m.r.Attempts() {
-		want := m.attempts[i]
-		if a.TrackingNumber != want.TrackingNumber || a.Outcome != want.Outcome || a.Detail != want.Detail || a.FailureReason != want.FailureReason || !a.At.Equal(want.At) {
-			t.Fatalf("attempt %d is %+v, model %+v", i, a, want)
+// checkReads: HasPackage, AttemptOf and NotAttempted agree with the model, and
+// the slices a getter hands out are copies.
+func (m *propRouteModel) checkReads(t *rapid.T) {
+	r := m.r
+	var skipped []string
+	for _, tn := range m.packages() {
+		a, ok := r.AttemptOf(tn)
+		wa, wok := m.attemptOf(tn)
+		if !r.HasPackage(tn) || ok != wok || a != wa {
+			t.Fatalf("package %s: HasPackage %v, AttemptOf %+v/%v, model %+v/%v", tn, r.HasPackage(tn), a, ok, wa, wok)
 		}
+		if wok && wa.Outcome == OutcomeNotAttempted {
+			skipped = append(skipped, tn)
+		}
+	}
+	if r.HasPackage("TRK-X") || !slices.Equal(r.NotAttempted(), skipped) {
+		t.Fatalf("HasPackage(TRK-X) %v, NotAttempted %v, model %v", r.HasPackage("TRK-X"), r.NotAttempted(), skipped)
+	}
+	stops := r.Stops()
+	stops[0].TrackingNumbers[0] = "TRK-ALIAS"
+	if r.Stops()[0].TrackingNumbers[0] == "TRK-ALIAS" {
+		t.Fatalf("Stops returns the route's own slices")
 	}
 }
 
@@ -337,12 +477,34 @@ func (m *propRouteModel) checkStops(t *rapid.T) {
 			t.Fatalf("stop %d outcome %q/%v, model %q/%v", s.No, got, ok, want, wantOK)
 		}
 	}
-	if (m.state == StatePlanned || m.state == StateReleased) && len(r.Attempts()) != 0 {
-		t.Fatalf("a %s route holds attempts", m.state)
+	for _, no := range []int{0, len(m.world.stops) + 1} {
+		if got, ok := r.StopOutcome(no); ok || got != "" {
+			t.Fatalf("stop %d of a %d-stop route answers %q", no, len(m.world.stops), got)
+		}
 	}
-	if (m.state == StateClosed) != (len(r.NotAttempted()) > 0) {
-		t.Fatalf("route %s with %d unattempted packages", m.state, len(r.NotAttempted()))
+}
+
+func (m *propRouteModel) states() []string {
+	out := []string{string(m.state)}
+	if m.state == StateOutForDelivery && len(m.attempts) > 0 && !m.allAttempted() {
+		out = append(out, "partly-attempted")
 	}
+	return out
+}
+
+func runRouteModel(t *testing.T, cov *modelCoverage) {
+	rapid.Check(t, func(t *rapid.T) {
+		world := propDrawWorld(t)
+		r, events, err := Plan(propRouteID, world.stops, world.planning(), propDay)
+		wantEvents := []shared.Event{RoutePlanned{Header: shared.Header{Version: 1, At: propDay}, RouteID: propRouteID, WaveID: "wave-1", DSPID: "dsp-1", StopCount: len(world.stops)}}
+		if err != nil || !reflect.DeepEqual(events, wantEvents) {
+			t.Fatalf("plan: %v, %+v, %v", r, events, err)
+		}
+		m := &propRouteModel{r: r, cov: cov, world: world, state: StatePlanned, version: 1, now: propDay}
+		cov.repeat(t, map[string]func(*rapid.T){
+			"start": m.start, "attempt": m.attempt, "attempt2": m.attempt, "attempt3": m.attempt, "complete": m.complete, "close": m.closeRoute, "release": m.release,
+		}, m.check, m.states)
+	})
 }
 
 // TestRouteModelProp plans a route over generated inductions and drives it
@@ -351,20 +513,29 @@ func (m *propRouteModel) checkStops(t *rapid.T) {
 // only on an OUT_FOR_DELIVERY route, one per package, a delivery at most once,
 // COLLECTED only for a PICKUP package, a route completes only when every package
 // has an attempt and otherwise closes with NOT_ATTEMPTED for exactly the rest, a
-// planned route can be released, refused commands change nothing, and the route
+// planned route can be released, accepted commands raise exactly the events the
+// model predicts (whole values), refused commands change nothing, and the route
 // always restores from its own snapshot.
-func TestRouteModelProp(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		world := propDrawWorld(t)
-		r, events, err := Plan("route-1", world.stops, world.planning(), propDay)
-		if err != nil || len(events) != 1 || events[0].EventName() != "RoutePlanned" || r.State() != StatePlanned || r.Version() != 1 {
-			t.Fatalf("plan: %v, %+v, %v", r, events, err)
-		}
-		m := &propRouteModel{r: r, world: world, state: StatePlanned, version: 1, now: propDay}
-		t.Repeat(map[string]func(*rapid.T){
-			"start": m.start, "attempt": m.attempt, "attempt2": m.attempt, "attempt3": m.attempt, "complete": m.complete, "close": m.closeRoute, "release": m.release, "": m.check,
-		})
-	})
+func TestRouteModelProp(t *testing.T) { runRouteModel(t, nil) }
+
+// TestRouteModelPropCoverage: at rapid's default 100 checks the generator
+// reaches every state (and a partly attempted route), accepts every driver
+// outcome, and accepts and refuses every command. Two runs are pooled: a
+// single one missed CLOSED about once in 400 (the route most often completes
+// or is released first).
+func TestRouteModelPropCoverage(t *testing.T) {
+	cov := newModelCoverage()
+	for range 2 {
+		runRouteModel(t, cov)
+	}
+	for _, c := range []string{"Start", "RecordAttempt", "Complete", "Close", "Release"} {
+		cov.declare("ok:" + c)
+		cov.declare("refused:" + c)
+	}
+	for _, c := range []string{"ok:RecordAttempt:DELIVERED", "ok:RecordAttempt:FAILED", "ok:RecordAttempt:COLLECTED", "refused:RecordAttempt:" + ErrAlreadyDelivered.Error(), "refused:RecordAttempt:" + ErrAttemptAlreadyRecorded.Error(), "refused:Complete:" + ErrRouteIncomplete.Error()} {
+		cov.declare(c)
+	}
+	cov.require(t, string(StatePlanned), string(StateOutForDelivery), string(StateCompleted), string(StateClosed), string(StateReleased), "partly-attempted")
 }
 
 // propPlanFault breaks one rule of Plan.
