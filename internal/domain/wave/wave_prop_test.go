@@ -23,12 +23,16 @@ var (
 type propInduction struct {
 	tn, key string
 	kind    Kind
+	at      time.Time
 }
 
 // propWaveModel is the oracle of one DeliveryWave: the state, the inductions in
 // order, the declared values and the version the documented rules say it holds.
+// The identity and the times are the Schedule input (propWaveDef), never read
+// back from the aggregate.
 type propWaveModel struct {
 	w        *DeliveryWave
+	cov      *modelCoverage
 	state    State
 	capacity int
 	inds     []propInduction
@@ -37,6 +41,13 @@ type propWaveModel struct {
 	reason   string
 	version  int64
 	now      time.Time
+}
+
+func propWaveDef(capacity int) NewWave {
+	return NewWave{
+		ID: "wave-1", StationNodeID: "node-ds-01", ServiceDate: "2026-10-24",
+		InductCutoffAt: propCutoff, WindowStart: propBase.Add(6 * time.Hour), WindowEnd: propBase.Add(14 * time.Hour), StopCapacity: capacity,
+	}
 }
 
 func (m *propWaveModel) stops() map[string]bool {
@@ -55,11 +66,15 @@ func propIsAny(err error, want []error) bool {
 	return err != nil && slices.ContainsFunc(want, func(w error) bool { return errors.Is(err, w) })
 }
 
+func propHeader(v int64, now time.Time) shared.Header { return shared.Header{Version: v, At: now} }
+
+func propNoEvents(int64, time.Time) []shared.Event { return nil }
+
 // step runs one command and compares it with the model: want lists the
 // sentinels the command breaks (any one of them is an acceptable refusal, which
 // must change nothing and raise nothing); empty means it must succeed at
-// version+1 with exactly the wanted events.
-func (m *propWaveModel) step(t *rapid.T, name string, run func(time.Time) ([]shared.Event, error), want []error, events []string, accept func()) {
+// version+1 raising exactly the events expect builds from the model.
+func (m *propWaveModel) step(t *rapid.T, name string, run func(time.Time) ([]shared.Event, error), want []error, expect func(int64, time.Time) []shared.Event, accept func()) {
 	m.now = m.now.Add(time.Minute)
 	before := m.w.Snapshot()
 	got, err := run(m.now)
@@ -70,23 +85,21 @@ func (m *propWaveModel) step(t *rapid.T, name string, run func(time.Time) ([]sha
 		if len(got) != 0 || !reflect.DeepEqual(before, m.w.Snapshot()) {
 			t.Fatalf("%s: a refused command raised %d events or changed the wave", name, len(got))
 		}
+		m.cov.ran("refused:" + name)
+		if len(want) == 1 {
+			m.cov.ran("refused:" + name + ":" + want[0].Error())
+		}
 		return
 	}
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
 	m.version++
-	names := make([]string, 0, len(got))
-	for _, e := range got {
-		names = append(names, e.EventName())
-		if e.AggregateVersion() != m.version || !e.OccurredAt().Equal(m.now) || e.SubjectID() != string(m.w.ID()) {
-			t.Fatalf("%s: event %+v does not carry version %d, instant %v and the wave id", name, e, m.version, m.now)
-		}
-	}
-	if !slices.Equal(names, events) || m.w.Version() != m.version {
-		t.Fatalf("%s: raised %v at version %d, want %v at %d", name, names, m.w.Version(), events, m.version)
+	if wantEvents := expect(m.version, m.now); !reflect.DeepEqual(got, wantEvents) {
+		t.Fatalf("%s: raised %+v, want %+v", name, got, wantEvents)
 	}
 	accept()
+	m.cov.ran("ok:" + name)
 }
 
 func (m *propWaveModel) move(t *rapid.T, name string, from, to State, run func() error) {
@@ -94,13 +107,23 @@ func (m *propWaveModel) move(t *rapid.T, name string, from, to State, run func()
 	if m.state != from {
 		want = append(want, shared.ErrIllegalTransition)
 	}
-	m.step(t, name, func(time.Time) ([]shared.Event, error) { return nil, run() }, want, nil, func() { m.state = to })
+	m.step(t, name, func(time.Time) ([]shared.Event, error) { return nil, run() }, want, propNoEvents, func() { m.state = to })
+}
+
+// lifecycle gates the commands that end induction (close, cancel) while the
+// wave is OPEN: three times in four the step inducts instead, so the OPEN
+// states with several stops (a full wave, a shared stop) are reached.
+func (m *propWaveModel) lifecycle(t *rapid.T, run func(*rapid.T)) {
+	if m.state == StateOpen && rapid.IntRange(0, 3).Draw(t, "endInduction") != 0 {
+		m.induct(t)
+		return
+	}
+	run(t)
 }
 
 func (m *propWaveModel) closeInduction(t *rapid.T) {
-	m.move(t, "CloseInduction", StateOpen, StateInductionClosed, m.w.CloseInduction)
+	m.lifecycle(t, func(t *rapid.T) { m.move(t, "CloseInduction", StateOpen, StateInductionClosed, m.w.CloseInduction) })
 }
-
 func (m *propWaveModel) dispatch(t *rapid.T) {
 	m.move(t, "Dispatch", StateInductionClosed, StateDispatched, m.w.Dispatch)
 }
@@ -110,6 +133,10 @@ func (m *propWaveModel) complete(t *rapid.T) {
 }
 
 func (m *propWaveModel) cancel(t *rapid.T) {
+	m.lifecycle(t, m.doCancel)
+}
+
+func (m *propWaveModel) doCancel(t *rapid.T) {
 	reason := rapid.OneOf(
 		rapid.StringMatching(`[A-Za-z][A-Za-z ]{0,30}[A-Za-z]`),
 		rapid.SampledFrom([]string{"", " ", " lead", "trail ", "tab\there", "nul\x00", strings.Repeat("x", MaxReason), strings.Repeat("x", MaxReason+1), "é"}),
@@ -121,20 +148,42 @@ func (m *propWaveModel) cancel(t *rapid.T) {
 	if m.state != StateOpen {
 		want = append(want, shared.ErrIllegalTransition)
 	}
-	m.step(t, "Cancel", func(now time.Time) ([]shared.Event, error) { return m.w.Cancel(reason, now) }, want, []string{"DeliveryWaveCancelled"}, func() {
+	expect := func(v int64, now time.Time) []shared.Event {
+		return []shared.Event{DeliveryWaveCancelled{Header: propHeader(v, now), WaveID: "wave-1", Reason: reason}}
+	}
+	m.step(t, "Cancel", func(now time.Time) ([]shared.Event, error) { return m.w.Cancel(reason, now) }, want, expect, func() {
 		m.state, m.reason = StateCancelled, reason
 	})
 }
 
-func (m *propWaveModel) induct(t *rapid.T) {
-	tn := rapid.SampledFrom([]string{"TRK-0", "TRK-1", "TRK-2", "TRK-3", "TRK-4", "TRK-5", "", "has space", "-lead"}).Draw(t, "tn")
-	key := rapid.SampledFrom([]string{"stop-0", "stop-1", "stop-2", "stop-3", "pkg:" + tn, "", " padded ", strings.Repeat("k", shared.MaxStopKey+1)}).Draw(t, "stopKey")
-	kind := rapid.SampledFrom([]Kind{KindDelivery, KindDelivery, KindPickup, "", "COURIER"}).Draw(t, "kind")
-	at := propCutoff.Add(time.Duration(rapid.IntRange(-90, 30).Draw(t, "atMinutes")) * time.Minute)
-	if rapid.IntRange(0, 15).Draw(t, "zeroAt") == 0 {
+// propDrawInduction draws a valid induction; one third of the draws break
+// exactly one rule: the cutoff itself and one minute after it, a zero instant,
+// a bad id, stop key or kind.
+func propDrawInduction(t *rapid.T) (tn, key string, kind Kind, at time.Time) {
+	tn = rapid.SampledFrom([]string{"TRK-0", "TRK-1", "TRK-2", "TRK-3", "TRK-4", "TRK-5"}).Draw(t, "tn")
+	key = rapid.SampledFrom([]string{"stop-0", "stop-1", "stop-2", "stop-3", "pkg:" + tn}).Draw(t, "stopKey")
+	kind = rapid.SampledFrom([]Kind{KindDelivery, KindDelivery, KindPickup}).Draw(t, "kind")
+	at = propCutoff.Add(time.Duration(rapid.SampledFrom([]int{-1, -30, -90}).Draw(t, "atMinutes")) * time.Minute)
+	switch rapid.IntRange(0, 17).Draw(t, "fault") {
+	case 0:
+		at = propCutoff
+	case 1:
+		at = propCutoff.Add(time.Minute)
+	case 2:
 		at = time.Time{}
+	case 3:
+		tn = rapid.SampledFrom([]string{"", "has space", "-lead"}).Draw(t, "badTN")
+	case 4:
+		key = rapid.SampledFrom([]string{"", " padded ", strings.Repeat("k", shared.MaxStopKey+1)}).Draw(t, "badKey")
+	case 5:
+		kind = rapid.SampledFrom([]Kind{"", "COURIER"}).Draw(t, "badKind")
 	}
-	newStop := !m.stops()[key]
+	return tn, key, kind, at
+}
+
+// inductRefusals lists the sentinels the documented rules predict for an
+// induction (any one is an acceptable refusal).
+func (m *propWaveModel) inductRefusals(tn, key string, kind Kind, at time.Time) []error {
 	var want []error
 	if !shared.ValidID(tn) || !shared.ValidStopKey(key) || at.IsZero() || !kind.Valid() {
 		want = append(want, shared.ErrValidation)
@@ -145,15 +194,30 @@ func (m *propWaveModel) induct(t *rapid.T) {
 	if m.holds(tn) {
 		want = append(want, ErrAlreadyInducted)
 	}
-	if newStop && len(m.stops()) >= m.capacity {
+	if !m.stops()[key] && len(m.stops()) >= m.capacity {
 		want = append(want, ErrWaveFull)
 	}
-	var events []string
+	return want
+}
+
+func (m *propWaveModel) induct(t *rapid.T) {
+	tn, key, kind, at := propDrawInduction(t)
+	newStop := !m.stops()[key]
+	want := m.inductRefusals(tn, key, kind, at)
+	expect := propNoEvents
 	if newStop {
-		events = []string{"DeliveryWaveCapacityChanged"}
+		assigned := len(m.stops()) + 1
+		expect = func(v int64, now time.Time) []shared.Event {
+			return []shared.Event{DeliveryWaveCapacityChanged{
+				Header: propHeader(v, now), WaveID: "wave-1", StopCapacity: m.capacity, AssignedStops: assigned, RemainingStops: m.capacity - assigned,
+			}}
+		}
 	}
-	m.step(t, "Induct", func(now time.Time) ([]shared.Event, error) { return m.w.Induct(tn, key, kind, at, now) }, want, events, func() {
-		m.inds = append(m.inds, propInduction{tn: tn, key: key, kind: kind})
+	m.step(t, "Induct", func(now time.Time) ([]shared.Event, error) { return m.w.Induct(tn, key, kind, at, now) }, want, expect, func() {
+		m.inds = append(m.inds, propInduction{tn: tn, key: key, kind: kind, at: m.now})
+		if !newStop {
+			m.cov.ran("ok:Induct:sameStop")
+		}
 	})
 }
 
@@ -161,11 +225,16 @@ func (m *propWaveModel) declare(t *rapid.T) {
 	value := int64(rapid.SampledFrom([]int{0, 1, 850, MaxCostPerStopCents, MaxCostPerStopCents + 1, -1}).Draw(t, "value"))
 	cost := rapid.Bool().Draw(t, "cost")
 	limit, name := int64(MaxEmissionPerStopG), "DeclareEmission"
-	event := "WaveEmissionDeclared"
 	run := func(now time.Time) ([]shared.Event, error) { return m.w.DeclareEmission(value, now) }
+	expect := func(v int64, now time.Time) []shared.Event {
+		return []shared.Event{WaveEmissionDeclared{Header: propHeader(v, now), WaveID: "wave-1", GCo2ePerStop: value, DeclaredAt: now}}
+	}
 	if cost {
-		limit, name, event = MaxCostPerStopCents, "DeclareCost", "WaveCostDeclared"
+		limit, name = MaxCostPerStopCents, "DeclareCost"
 		run = func(now time.Time) ([]shared.Event, error) { return m.w.DeclareCost(value, now) }
+		expect = func(v int64, now time.Time) []shared.Event {
+			return []shared.Event{WaveCostDeclared{Header: propHeader(v, now), WaveID: "wave-1", CostPerStopCents: value, DeclaredAt: now}}
+		}
 	}
 	var want []error
 	if value < 0 || value > limit {
@@ -174,7 +243,7 @@ func (m *propWaveModel) declare(t *rapid.T) {
 	if m.state == StateCancelled || m.state == StateCompleted {
 		want = append(want, shared.ErrIllegalTransition)
 	}
-	m.step(t, name, run, want, []string{event}, func() {
+	m.step(t, name, run, want, expect, func() {
 		if cost {
 			m.cost = value
 		} else {
@@ -183,18 +252,46 @@ func (m *propWaveModel) declare(t *rapid.T) {
 	})
 }
 
+// propView is everything a wave shows through its getters.
+type propView struct {
+	ID                            ID
+	Station, Date, Reason         string
+	Cutoff, Start, End            time.Time
+	Capacity, Assigned, Remaining int
+	State                         State
+	Cost, Emission, Version       int64
+}
+
+func propViewOf(w *DeliveryWave) propView {
+	return propView{
+		ID: w.ID(), Station: w.StationNodeID(), Date: w.ServiceDate(), Reason: w.CancelReason(),
+		Cutoff: w.InductCutoffAt(), Start: w.WindowStart(), End: w.WindowEnd(),
+		Capacity: w.StopCapacity(), Assigned: w.AssignedStops(), Remaining: w.RemainingStops(),
+		State: w.State(), Cost: w.CostPerStopCents(), Emission: w.EmissionPerStopG(), Version: w.Version(),
+	}
+}
+
+func (m *propWaveModel) view() propView {
+	def, stops := propWaveDef(m.capacity), len(m.stops())
+	return propView{
+		ID: def.ID, Station: def.StationNodeID, Date: def.ServiceDate, Reason: m.reason,
+		Cutoff: def.InductCutoffAt, Start: def.WindowStart, End: def.WindowEnd,
+		Capacity: m.capacity, Assigned: stops, Remaining: m.capacity - stops,
+		State: m.state, Cost: m.cost, Emission: m.emission, Version: m.version,
+	}
+}
+
 // check holds after every action: the wave agrees with the model field by
-// field, the stop accounting is the number of distinct stop keys within the
-// capacity, and the wave restores from its own snapshot unchanged.
+// field (identity included), the stop accounting is the number of distinct stop
+// keys within the capacity, and the wave restores from its own snapshot
+// unchanged, also when every persisted instant comes back in another zone.
 func (m *propWaveModel) check(t *rapid.T) {
 	w := m.w
-	stops := len(m.stops())
-	if w.State() != m.state || w.Version() != m.version || w.CostPerStopCents() != m.cost || w.EmissionPerStopG() != m.emission || w.CancelReason() != m.reason {
-		t.Fatalf("wave %s v%d cost %d emission %d reason %q, model %s v%d %d %d %q",
-			w.State(), w.Version(), w.CostPerStopCents(), w.EmissionPerStopG(), w.CancelReason(), m.state, m.version, m.cost, m.emission, m.reason)
+	if got, want := propViewOf(w), m.view(); got != want {
+		t.Fatalf("wave %+v, model %+v", got, want)
 	}
-	if w.AssignedStops() != stops || w.StopCapacity() != m.capacity || w.RemainingStops() != m.capacity-stops || stops > m.capacity {
-		t.Fatalf("assigned %d, capacity %d, remaining %d; the model holds %d distinct stops", w.AssignedStops(), w.StopCapacity(), w.RemainingStops(), stops)
+	if len(m.stops()) > m.capacity {
+		t.Fatalf("the model holds %d distinct stops over a capacity of %d", len(m.stops()), m.capacity)
 	}
 	m.checkInductions(t)
 	snap := w.Snapshot()
@@ -202,43 +299,100 @@ func (m *propWaveModel) check(t *rapid.T) {
 	if err != nil || !reflect.DeepEqual(back.Snapshot(), snap) {
 		t.Fatalf("snapshot does not restore unchanged: %v", err)
 	}
+	back, err = Restore(propZoned(snap))
+	if err != nil || !reflect.DeepEqual(back.Snapshot(), snap) {
+		t.Fatalf("a snapshot read back in another zone does not restore to the UTC one: %v", err)
+	}
+}
+
+// propZoned is snap with every instant (the inductions' too) in another zone.
+func propZoned(snap Snapshot) Snapshot {
+	zone := time.FixedZone("BRT", -3*3600)
+	snap.InductCutoffAt, snap.WindowStart, snap.WindowEnd = snap.InductCutoffAt.In(zone), snap.WindowStart.In(zone), snap.WindowEnd.In(zone)
+	snap.Inductions = slices.Clone(snap.Inductions)
+	for i := range snap.Inductions {
+		snap.Inductions[i].At = snap.Inductions[i].At.In(zone)
+	}
+	return snap
 }
 
 func (m *propWaveModel) checkInductions(t *rapid.T) {
 	got := m.w.Inductions()
-	if len(got) != len(m.inds) {
-		t.Fatalf("wave holds %d inductions, model %d", len(got), len(m.inds))
+	want := make([]Induction, 0, len(m.inds))
+	for _, in := range m.inds {
+		want = append(want, Induction{TrackingNumber: in.tn, StopKey: in.key, Kind: in.kind, At: in.at})
 	}
-	for i, in := range got {
-		if in.TrackingNumber != m.inds[i].tn || in.StopKey != m.inds[i].key || in.Kind != m.inds[i].kind {
-			t.Fatalf("induction %d is %+v, model %+v", i, in, m.inds[i])
+	if len(got) != len(want) || (len(want) > 0 && !reflect.DeepEqual(got, want)) {
+		t.Fatalf("wave holds %+v, model %+v", got, want)
+	}
+	for _, in := range want {
+		if one, ok := m.w.Induction(in.TrackingNumber); !ok || one != in {
+			t.Fatalf("Induction(%s) = %+v, %v, model %+v", in.TrackingNumber, one, ok, in)
 		}
 	}
+	if _, ok := m.w.Induction("TRK-NONE"); ok {
+		t.Fatalf("Induction of a package the wave never took answers ok")
+	}
+	if len(got) > 0 {
+		got[0].TrackingNumber = "TRK-ALIAS"
+		if m.w.Inductions()[0].TrackingNumber == "TRK-ALIAS" {
+			t.Fatalf("Inductions returns the wave's own slice")
+		}
+	}
+}
+
+func (m *propWaveModel) states() []string {
+	out := []string{string(m.state)}
+	if m.capacity > 0 && len(m.stops()) == m.capacity {
+		out = append(out, "full")
+	}
+	return out
+}
+
+func runWaveModel(t *testing.T, cov *modelCoverage) {
+	rapid.Check(t, func(t *rapid.T) {
+		capacity := rapid.IntRange(0, 4).Draw(t, "capacity")
+		def := propWaveDef(capacity)
+		w, events, err := Schedule(def, propBase)
+		wantEvents := []shared.Event{DeliveryWaveScheduled{
+			Header: propHeader(1, propBase), WaveID: def.ID, StationNodeID: def.StationNodeID, ServiceDate: def.ServiceDate,
+			InductCutoffAt: def.InductCutoffAt, WindowStart: def.WindowStart, WindowEnd: def.WindowEnd, StopCapacity: capacity,
+		}}
+		if err != nil || !reflect.DeepEqual(events, wantEvents) {
+			t.Fatalf("schedule: %v, %+v, %v", w, events, err)
+		}
+		m := &propWaveModel{w: w, cov: cov, state: StateOpen, capacity: capacity, version: 1, now: propBase}
+		cov.repeat(t, map[string]func(*rapid.T){
+			"induct": m.induct, "induct2": m.induct, "induct3": m.induct, "close": m.closeInduction, "dispatch": m.dispatch, "complete": m.complete,
+			"cancel": m.cancel, "declare": m.declare,
+		}, m.check, m.states)
+	})
 }
 
 // TestWaveModelProp drives a wave through random induct / close / dispatch /
 // complete / cancel / declare commands, valid and invalid, and checks every
 // outcome against the documented rules: capacity is counted in distinct stops
 // (a package joining a stop already in the wave takes none and raises nothing),
-// no package joins after the cutoff or once induction closes, refused commands
-// change nothing and raise nothing, accepted ones bump the version by one, and
-// the wave always restores from its own snapshot.
-func TestWaveModelProp(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		capacity := rapid.IntRange(0, 4).Draw(t, "capacity")
-		w, events, err := Schedule(NewWave{
-			ID: "wave-1", StationNodeID: "node-ds-01", ServiceDate: "2026-10-24",
-			InductCutoffAt: propCutoff, WindowStart: propBase.Add(6 * time.Hour), WindowEnd: propBase.Add(14 * time.Hour), StopCapacity: capacity,
-		}, propBase)
-		if err != nil || len(events) != 1 || events[0].EventName() != "DeliveryWaveScheduled" || w.State() != StateOpen || w.Version() != 1 {
-			t.Fatalf("schedule: %v, %+v, %v", w, events, err)
-		}
-		m := &propWaveModel{w: w, state: StateOpen, capacity: capacity, version: 1, now: propBase}
-		t.Repeat(map[string]func(*rapid.T){
-			"induct": m.induct, "induct2": m.induct, "close": m.closeInduction, "dispatch": m.dispatch, "complete": m.complete,
-			"cancel": m.cancel, "declare": m.declare, "": m.check,
-		})
-	})
+// no package joins at or after the cutoff or once induction closes, refused
+// commands change nothing and raise nothing, accepted ones bump the version by
+// one and raise exactly the events the model predicts (whole values), and the
+// wave always restores from its own snapshot.
+func TestWaveModelProp(t *testing.T) { runWaveModel(t, nil) }
+
+// TestWaveModelPropCoverage: at rapid's default 100 checks the generator
+// reaches every state and a full wave, accepts and refuses every command, and
+// hits each induction refusal on its own (full, already inducted, closed).
+func TestWaveModelPropCoverage(t *testing.T) {
+	cov := newModelCoverage()
+	runWaveModel(t, cov)
+	for _, c := range []string{"Induct", "CloseInduction", "Dispatch", "Complete", "Cancel", "DeclareCost", "DeclareEmission"} {
+		cov.declare("ok:" + c)
+		cov.declare("refused:" + c)
+	}
+	for _, c := range []string{"ok:Induct:sameStop", "refused:Induct:" + ErrWaveFull.Error(), "refused:Induct:" + ErrAlreadyInducted.Error(), "refused:Induct:" + ErrInductionClosed.Error()} {
+		cov.declare(c)
+	}
+	cov.require(t, string(StateOpen), string(StateInductionClosed), string(StateDispatched), string(StateCompleted), string(StateCancelled), "full")
 }
 
 // propValidWave is the documented definition of a wave Schedule accepts.

@@ -3,6 +3,7 @@ package history
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -17,24 +18,43 @@ import (
 var propAt = time.Date(2026, 10, 24, 6, 0, 0, 0, time.UTC)
 
 // propHistoryModel is the oracle of one PackageAttemptHistory: the status, the
-// failed attempts and the version the documented rules say it holds.
+// failed attempts and the version the documented rules say it holds. The
+// identity (tracking number, station, assignment, arrival) is the Arrive input,
+// written down as literals and never read back from the aggregate.
 type propHistoryModel struct {
 	h       *History
+	cov     *modelCoverage
 	status  Status
 	failed  int
 	version int64
 	now     time.Time
 }
 
+const (
+	propTN         = "TRK-1"
+	propStation    = "node-ds-01"
+	propAssignment = "asg-1"
+)
+
 func propIsAny(err error, want []error) bool {
 	return err != nil && slices.ContainsFunc(want, func(w error) bool { return errors.Is(err, w) })
+}
+
+// propDeferred and propReturned are the events the documented rules predict at
+// version v and instant now.
+func propDeferred(v int64, now time.Time) shared.Event {
+	return PackageInductionDeferred{Header: shared.Header{Version: v, At: now}, TrackingNumber: propTN, AssignmentID: propAssignment}
+}
+
+func propReturned(v int64, now time.Time) shared.Event {
+	return PackageReturnInitiated{Header: shared.Header{Version: v, At: now}, TrackingNumber: propTN}
 }
 
 // step runs one command and compares it with the model: want lists the
 // sentinels the command breaks (any one is an acceptable refusal, which must
 // change nothing and raise nothing); empty means it must succeed at version+1
-// raising exactly the named events for this tracking number.
-func (m *propHistoryModel) step(t *rapid.T, name string, run func(time.Time) ([]shared.Event, error), want []error, events []string, accept func()) {
+// raising exactly the events expect builds from the model (whole values).
+func (m *propHistoryModel) step(t *rapid.T, name string, run func(time.Time) ([]shared.Event, error), want []error, expect func(int64, time.Time) []shared.Event, accept func()) {
 	m.now = m.now.Add(time.Minute)
 	before := m.h.Snapshot()
 	got, err := run(m.now)
@@ -45,31 +65,28 @@ func (m *propHistoryModel) step(t *rapid.T, name string, run func(time.Time) ([]
 		if len(got) != 0 || !reflect.DeepEqual(before, m.h.Snapshot()) {
 			t.Fatalf("%s: a refused command raised %d events or changed the history", name, len(got))
 		}
+		m.cov.ran("refused:" + name)
 		return
 	}
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
 	m.version++
-	names := make([]string, 0, len(got))
-	for _, e := range got {
-		names = append(names, e.EventName())
-		if e.AggregateVersion() != m.version || e.SubjectID() != m.h.TrackingNumber() || !e.OccurredAt().Equal(m.now) {
-			t.Fatalf("%s: event %s carries version %d, subject %s, instant %v", name, e.EventName(), e.AggregateVersion(), e.SubjectID(), e.OccurredAt())
-		}
-	}
-	if !slices.Equal(names, events) || m.h.Version() != m.version {
-		t.Fatalf("%s: raised %v at version %d, want %v at %d", name, names, m.h.Version(), events, m.version)
+	if wantEvents := expect(m.version, m.now); !reflect.DeepEqual(got, wantEvents) {
+		t.Fatalf("%s: raised %+v, want %+v", name, got, wantEvents)
 	}
 	accept()
+	m.cov.ran("ok:" + name)
 }
+
+func propNone(int64, time.Time) []shared.Event { return nil }
 
 func (m *propHistoryModel) place(t *rapid.T) {
 	var want []error
 	if m.status != StatusAtStation {
 		want = append(want, shared.ErrIllegalTransition)
 	}
-	m.step(t, "Place", func(time.Time) ([]shared.Event, error) { return nil, m.h.Place() }, want, nil, func() { m.status = StatusInducted })
+	m.step(t, "Place", func(time.Time) ([]shared.Event, error) { return nil, m.h.Place() }, want, propNone, func() { m.status = StatusInducted })
 }
 
 func (m *propHistoryModel) unplace(t *rapid.T) {
@@ -77,7 +94,7 @@ func (m *propHistoryModel) unplace(t *rapid.T) {
 	if m.status != StatusInducted {
 		want = append(want, shared.ErrIllegalTransition)
 	}
-	m.step(t, "Unplace", m.h.Unplace, want, []string{"PackageInductionDeferred"}, func() { m.status = StatusAtStation })
+	m.step(t, "Unplace", m.h.Unplace, want, func(v int64, now time.Time) []shared.Event { return []shared.Event{propDeferred(v, now)} }, func() { m.status = StatusAtStation })
 }
 
 func (m *propHistoryModel) fail(t *rapid.T) {
@@ -89,14 +106,14 @@ func (m *propHistoryModel) fail(t *rapid.T) {
 	if m.status != StatusInducted {
 		want = append(want, shared.ErrIllegalTransition)
 	}
-	events, next := []string{"PackageInductionDeferred"}, StatusAtStation
+	expect, next := func(v int64, now time.Time) []shared.Event { return []shared.Event{propDeferred(v, now)} }, StatusAtStation
 	switch {
 	case m.failed+1 >= MaxFailedAttempts:
-		events, next = []string{"PackageReturnInitiated"}, StatusReturnInitiated
+		expect, next = func(v int64, now time.Time) []shared.Event { return []shared.Event{propReturned(v, now)} }, StatusReturnInitiated
 	case placed:
-		events, next = nil, StatusInducted
+		expect, next = propNone, StatusInducted
 	}
-	m.step(t, "RecordFailure", func(now time.Time) ([]shared.Event, error) { return m.h.RecordFailure(placed, now) }, want, events, func() {
+	m.step(t, "RecordFailure", func(now time.Time) ([]shared.Event, error) { return m.h.RecordFailure(placed, now) }, want, expect, func() {
 		m.failed++
 		m.status = next
 	})
@@ -111,16 +128,25 @@ func (m *propHistoryModel) deliver(t *rapid.T) {
 	default:
 		want = append(want, shared.ErrIllegalTransition)
 	}
-	m.step(t, "RecordDelivered", func(time.Time) ([]shared.Event, error) { return nil, m.h.RecordDelivered() }, want, nil, func() { m.status = StatusDelivered })
+	m.step(t, "RecordDelivered", func(time.Time) ([]shared.Event, error) { return nil, m.h.RecordDelivered() }, want, propNone, func() { m.status = StatusDelivered })
 }
 
-// check holds after every action: the history agrees with the model, a package
-// returns exactly when its third attempt failed, and the history restores from
-// its own snapshot unchanged.
+// check holds after every action: the history agrees with the model (identity
+// included), a package returns exactly when its third attempt failed, and the
+// history restores from its own snapshot unchanged, also when the persisted
+// arrival instant comes back in another zone.
 func (m *propHistoryModel) check(t *rapid.T) {
 	h := m.h
-	if h.Status() != m.status || h.FailedAttempts() != m.failed || h.Version() != m.version {
-		t.Fatalf("history %s with %d failures at v%d, model %s %d v%d", h.Status(), h.FailedAttempts(), h.Version(), m.status, m.failed, m.version)
+	want := Snapshot{
+		TrackingNumber: propTN, StationNodeID: propStation, AssignmentID: propAssignment, FailedAttempts: m.failed,
+		Status: m.status, ArrivedAt: propAt, Version: m.version,
+	}
+	got := Snapshot{
+		TrackingNumber: h.TrackingNumber(), StationNodeID: h.StationNodeID(), AssignmentID: h.AssignmentID(), FailedAttempts: h.FailedAttempts(),
+		Status: h.Status(), ArrivedAt: h.ArrivedAt(), Version: h.Version(),
+	}
+	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(h.Snapshot(), want) {
+		t.Fatalf("history %+v (snapshot %+v), model %+v", got, h.Snapshot(), want)
 	}
 	if h.FailedAttempts() > MaxFailedAttempts || (h.Status() == StatusReturnInitiated) != (h.FailedAttempts() == MaxFailedAttempts) {
 		t.Fatalf("%d failed attempts in %s", h.FailedAttempts(), h.Status())
@@ -130,6 +156,34 @@ func (m *propHistoryModel) check(t *rapid.T) {
 	if err != nil || !reflect.DeepEqual(back.Snapshot(), snap) {
 		t.Fatalf("snapshot does not restore unchanged: %v", err)
 	}
+	zoned := snap
+	zoned.ArrivedAt = snap.ArrivedAt.In(time.FixedZone("BRT", -3*3600))
+	back, err = Restore(zoned)
+	if err != nil || !reflect.DeepEqual(back.Snapshot(), snap) {
+		t.Fatalf("a snapshot read back in another zone does not restore to the UTC one: %v", err)
+	}
+}
+
+func (m *propHistoryModel) states() []string {
+	return []string{string(m.status), fmt.Sprintf("failed=%d", m.failed)}
+}
+
+func runHistoryModel(t *testing.T, cov *modelCoverage) {
+	rapid.Check(t, func(t *rapid.T) {
+		placed := rapid.Bool().Draw(t, "placed")
+		h, events, err := Arrive(propTN, propStation, propAssignment, placed, propAt, propAt)
+		m := &propHistoryModel{h: h, cov: cov, status: StatusInducted, version: 1, now: propAt}
+		var wantEvents []shared.Event
+		if !placed {
+			m.status, wantEvents = StatusAtStation, []shared.Event{propDeferred(1, propAt)}
+		}
+		if err != nil || !reflect.DeepEqual(events, wantEvents) {
+			t.Fatalf("arrive: %v, %+v, %v", h, events, err)
+		}
+		cov.repeat(t, map[string]func(*rapid.T){
+			"place": m.place, "unplace": m.unplace, "fail": m.fail, "fail2": m.fail, "deliver": m.deliver,
+		}, m.check, m.states)
+	})
 }
 
 // TestHistoryModelProp drives a package from its arrival through random place /
@@ -137,24 +191,22 @@ func (m *propHistoryModel) check(t *rapid.T) {
 // every outcome against the documented rules: the third failed attempt (and
 // only it) returns the package, DELIVERED and RETURN_INITIATED are terminal, a
 // second delivery is ErrAlreadyDelivered, a package that waits raises
-// PackageInductionDeferred, refused commands change nothing and raise nothing,
-// and the history always restores from its own snapshot.
-func TestHistoryModelProp(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		placed := rapid.Bool().Draw(t, "placed")
-		h, events, err := Arrive("TRK-1", "node-ds-01", "asg-1", placed, propAt, propAt)
-		m := &propHistoryModel{h: h, status: StatusInducted, version: 1, now: propAt}
-		wantEvents := 0
-		if !placed {
-			m.status, wantEvents = StatusAtStation, 1
-		}
-		if err != nil || len(events) != wantEvents || h.Status() != m.status || h.Version() != 1 {
-			t.Fatalf("arrive: %v, %+v, %v", h, events, err)
-		}
-		t.Repeat(map[string]func(*rapid.T){
-			"place": m.place, "unplace": m.unplace, "fail": m.fail, "fail2": m.fail, "deliver": m.deliver, "": m.check,
-		})
-	})
+// PackageInductionDeferred (the whole event, assignment id included), refused
+// commands change nothing and raise nothing, and the history always restores
+// from its own snapshot.
+func TestHistoryModelProp(t *testing.T) { runHistoryModel(t, nil) }
+
+// TestHistoryModelPropCoverage: at rapid's default 100 checks the generator
+// reaches every status, every failure count, and both the accepted and the
+// refused outcome of every command.
+func TestHistoryModelPropCoverage(t *testing.T) {
+	cov := newModelCoverage()
+	runHistoryModel(t, cov)
+	for _, c := range []string{"Place", "Unplace", "RecordFailure", "RecordDelivered"} {
+		cov.declare("ok:" + c)
+		cov.declare("refused:" + c)
+	}
+	cov.require(t, string(StatusAtStation), string(StatusInducted), string(StatusDelivered), string(StatusReturnInitiated), "failed=1", "failed=2", "failed=3")
 }
 
 // TestArriveAcceptsExactlyValidArrivalsProp: Arrive succeeds exactly when the

@@ -57,12 +57,67 @@
 | `TestScheduleAcceptsExactlyValidWavesProp` | `internal/domain/wave` | TestScheduleAcceptsExactlyValidWavesProp: Schedule succeeds exactly when the ids, the date, the capacity and the order inductCutoffAt < windowStart < windowEnd are valid; a success is an OPEN version 1 wave holding no stop, and a  |
 | `TestRestoreRefusesCorruptRowsProp` | `internal/domain/wave` | TestRestoreRefusesCorruptRowsProp: a snapshot a wave produced always restores; the same row with exactly one invariant broken never does, and the refusal is ErrInvalidSnapshot (a corrupt row cannot become a live wave). |
 
+## Model-based coverage
+
+Wave 2 (fleet standard: model-based tests for every stateful aggregate). Every model test is a harness struct with one
+method per command, run with `t.Repeat` through `modelCoverage.repeat` (`model_coverage_test.go`, one copy per package),
+and has a `...PropCoverage` twin that asserts, at rapid's default 100 checks (what `go test` and gremlins run), that every
+action ran, every command was both accepted and refused, and every non-initial state was reached. Each twin was run
+200-400 times (`go test ./<pkg> -run Coverage -count=200`) with no miss.
+
+| Package | Class | Test | What the model is |
+|---|---|---|---|
+| `internal/domain/wave` | A (DeliveryWave) | `TestWaveModelProp` + `Coverage` (upgraded) | state enum, inductions (tracking number, stop key, kind, instant), declared cost/emission, version; whole-value events; identity as literals; `Restore(Snapshot)` also from re-zoned instants (inductions too); copy-out of `Inductions` |
+| `internal/domain/route` | A (Route) | `TestRouteModelProp` + `Coverage` (upgraded) | state enum, attempts in order, derived stop outcomes; whole-value events (Start's per-package events and ETA events, `DeliveryAttempted`, `PackageNotAttempted`, `RouteReleased`); `HasPackage`/`AttemptOf`/`NotAttempted`/`StopOutcome` (incl. out-of-range stops); re-zoned Restore; copy-out of `Stops` |
+| `internal/domain/history` | A (PackageAttemptHistory) | `TestHistoryModelProp` + `Coverage` (upgraded) | status, failure count, version; whole-value `PackageInductionDeferred` (assignment id) and `PackageReturnInitiated`; identity as literals; re-zoned Restore |
+| `internal/domain/partner` | A (DeliveryServicePartner) | `TestPartnerModelProp` + `Coverage` (new) | a fleet of partners: Contract with each rule broken (ids, van capacity 0/-1/max+1) and Deactivate legal/illegal; getters, snapshot and Restore against the model |
+| `internal/domain/deliverypoint` | A (DeliveryPointProfile) | `TestPointModelProp` + `Coverage` (new, independent) | counters, strikes (route, packages, category, instant, told packages), flag instant, newest attempt; each `DeliveryPointFlagged` as a whole value, chunked by `MaxEventPackages`; window boundary drawn exactly; re-zoned Restore. The wave-1 `TestPointObservationsProp` read the strikes and the flag reason back from the profile, so it stays as a second property and the new model replaces it as the oracle |
+| `internal/domain/shared` | B (validators, `UTC`) | wave 1 `TestValidIDMatchesItsShapeProp`, `TestValidTextNProp`, `TestValidDateProp`, `FuzzValidatorsNeverPanic` | already covered, no gap |
+| `internal/analytics/report` | B (range rules, ratios, freshness) | `TestParseRangeMatchesAReferenceProp`, `TestRatioProp`, `TestComputeFreshnessProp`, `FuzzParseRange` (new) | a day-count reference oracle for `ParseRange` (0, 1, MaxDays-1, MaxDays, MaxDays+1 drawn explicitly; omitted bounds), Ratio postcondition + monotonic numerator, freshness never negative and in UTC; the fuzz target is the `from`/`to` query decoder |
+| `internal/application/usecases` | A (service) | `TestInductionServiceModelProp` + `Coverage` (new) | the induction side over the in-memory adapters (atomic unit of work): ScheduleWave + sweep (A19), LabelIssued and LoadArrived consumers (A6, A18; first label kept, ADR 0003), CloseInduction, DispatchWave (leftovers re-inducted, A11; no route so the wave completes, A9), CancelWave (moved or deferred, G17). Model: waves (cutoff, capacity, inductions, version) and packages (status, assignment, arrival, version). Every outbox event is predicted as a whole value, then encoded with the real `kafka.Encoder` and decoded with `cloudevents.Decode` (type `com.retailnetwork.logistics.last-mile-delivery.<entity>.<Name>`, subject, specversion 1.0). A redelivered CloudEvent (same id) claims nothing and publishes nothing; a refused command leaves `Store.Counts()` unchanged; the minted wave id must be fresh. A `relay` action dispatches/cancels a wave with packages while a later wave has room (else that path is too rare at 100 checks); the coverage twin pools three runs |
+| `internal/adapters/inbound/http` | A (Idempotency-Key guard) | `TestIdempotencyKeyModelProp` + `Coverage` (new) | the real router + `RequireIdempotencyKey` over `memory.Idempotency` and the in-memory service: fresh answers predicted (201/200/404/409/422 + slug), "stored or not" from the declared replay class (`ReplayCatalogue`, ADR 0019), retry = byte-identical body + `Idempotency-Replayed: true` + no new outbox row, a key reused on another body or another path = 409 `idempotency-key-reused`, a not-stored refusal (unknown station, illegal transition, not found) re-executes on retry (a station registered in between turns the retry into a 201); outbox, waves and stored-key count compared after every request |
+| `internal/domain/*` events files, `views`, `ports`, `outbox`, `idempotency` | E | - | event structs, read views, ports and the store interface: no behaviour of their own (the stores are covered by the repocontract integration tests) |
+
+Shape notes: the wave, route and service models gate the commands that end a state early (close/cancel of an OPEN wave,
+release of a PLANNED route, close of a partly attempted route) to one draw in four and run the real next command
+otherwise, and draw valid commands with at most one injected fault, so the deep states are reached at 100 checks. The
+route ETA events take their bounds from `EtaWindows` (its own contract is `TestEtaWindowsProp`); route id, stop number,
+stop key and packages come from the model.
+
+### Hand mutations (each new or upgraded property must fail and shrink)
+
+`~/.hermes/cache/scratch/mbt/last-mile-delivery-handmut.py` (overlay, the tree is never touched): 29 mutants, 28 killed
+and shrunk, 1 equivalent:
+
+- partner: drop `version++` in Deactivate; capacity `< 1` -> `< 0`.
+- history: drop the assignment id from `PackageInductionDeferred`; third failure `>=` -> `>`; Restore without `UTC`.
+- wave: `RemainingStops` without the assigned stops; cutoff `!at.Before` -> `at.After`; Restore keeps non-UTC induction instants; `WaveCostDeclared.DeclaredAt` from the cutoff.
+- route: `PackagePickupOut` without its stop key; `PackageNotAttempted` without the reason; `RouteReleased` without its packages; Restore keeps non-UTC attempt instants.
+- deliverypoint: `FlaggedAt` = the first flag instant; a package named twice in one strike; window `Before` -> `!After`; the ring drops the newest strike.
+- use cases: a full wave stops the placement instead of trying the next; a waiting package is "placed" when no wave took it; a cancelled/dispatched package is never unplaced; CancelWave drops the re-induction events.
+- Idempotency-Key guard: no `Idempotency-Replayed` header; every answer stored (RETRYABLE too); the fingerprint check off; the path left out of the fingerprint (killed only once `reuse` sends the same empty body to another path).
+- analytics report: range `>` -> `>=` MaxDays; `Ratio` defined for 0; freshness keeps the caller's zone.
+- Equivalent: InductOnArrival without its CloudEvents-id claim (`!ok` ignored) survives, see OBS-4.
+
+### Observations (wave 2)
+
+- **OBS-4: the CloudEvents-id claim of `LoadArrived` (and `LabelIssued`) is redundant at the service level.** Re-applying
+  an arrival changes nothing: a package with a history is ignored unless it waits, and a waiting package never has an
+  eligible wave with room (the sweep on every ScheduleWave and the re-induction on cancel/dispatch would have placed it),
+  `rm_inbound_packages` and `rm_package_stops` keep the first row. The service model's `redeliver` therefore cannot kill a
+  mutant that skips the claim. The claim still matters for the ProcessedEvents audit and for a future consumer with
+  side effects; nothing to change.
+- **OBS-5 (harness): `fuzz-nightly` ends at its 120-minute job timeout, not on a crash.** The runs of 2026-12-19
+  (50470878266 scheduled, 50423726681 dispatched) were cancelled after 2h with every target that ran passing: 25
+  targets x 5 min plus the build exceed `timeout-minutes: 120`, and wave 2 adds `FuzzParseRange` (26). The workflow is
+  unchanged here; raising the timeout or giving `fuzz-smoke.sh` a total budget is the owner's call.
+
 ## Not covered, and why
 
 - Postgres repositories, the idempotency-key replay middleware, the outbox relay and the analytics projection store need a database: the testcontainers integration tests cover them (`make integration`).
 - The consumers and the REST/MCP/A2A fuzz targets run over the in-memory store and never-failing fakes, so a transient (retryable) error is not reachable by construction; the contract checked is "nil, or a classified poison message that stores nothing".
-- `lm-reports` (`internal/adapters/inbound/reportshttp`) and the analytics `report` package: example tests only; the next target.
-- The use-case layer (`InductOnArrival`, wave sweep A19, cancel re-induction): covered through the consumer fuzz targets (redelivery changes nothing) and the aggregate model tests, not by a use-case level model.
+- `lm-reports` (`internal/adapters/inbound/reportshttp`): example tests only. The analytics `report` package has properties and a fuzz target since wave 2 (see "Model-based coverage").
+- The use-case layer beyond induction (PlanRoute, StartRoute, RecordAttempt, CloseRoute, partner deactivation with route release): covered by the aggregate model tests and example tests, not by the service model. The service model covers the induction side (see "Model-based coverage").
 - `RouteRepository`/`WaveRepository` keyset ordering: needs Postgres; the in-memory double is covered by the kit's page properties only for the cursor codec and page walk.
 
 ## Findings
