@@ -228,7 +228,7 @@ lefthook wires the same targets as hooks (`lefthook install` once per clone): pr
 - **Unit**: `make test` — domain, use cases, handlers, adapters.
 - **BDD**: `make bdd` — godog scenarios in `features/` (11 feature files, 167 scenarios, 214 executed).
 - **Integration**: `make integration` — testcontainers Postgres + Kafka (incl. the `/readyz` 503 proof).
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins, config in `.gremlins.yaml`.
+- **Mutation**: `make mutation` (gremlins once per `internal/domain/*/` package and `internal/analytics/report`, as the blocking CI job `mutation-fast`) / `make mutation-full` — config in `.gremlins.yaml`, per-package numbers in `MUTATION.md`.
 - **Architecture fitness**: `make arch-test` — `internal/architecture/` (hexagonal rule, CloudEvents-only, catalogue, Kafka rules, outbox cap, read-only MCP/A2A).
 - **Web**: lint/typecheck/test/build of `web/` against `warehouse-ui-kit`.
 
