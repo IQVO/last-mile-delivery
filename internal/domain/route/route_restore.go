@@ -45,9 +45,13 @@ func checkSnapshot(s Snapshot) error {
 	return nil
 }
 
+// mayHoldAttempts reports whether a route in state s may have attempts: a
+// PLANNED or RELEASED route never left the station.
+func (s State) mayHoldAttempts() bool { return s != StatePlanned && s != StateReleased }
+
 func checkSnapshotAttempts(s Snapshot) error {
-	if s.State == StatePlanned && len(s.Attempts) > 0 {
-		return errors.New("a PLANNED route has no attempts")
+	if !s.State.mayHoldAttempts() && len(s.Attempts) > 0 {
+		return errors.New("a PLANNED or RELEASED route has no attempts")
 	}
 	on := map[string]bool{}
 	for _, st := range s.Stops {
@@ -56,7 +60,11 @@ func checkSnapshotAttempts(s Snapshot) error {
 		}
 	}
 	seen := map[string]bool{}
+	skipped := 0
 	for _, a := range s.Attempts {
+		if a.Outcome == OutcomeNotAttempted {
+			skipped++
+		}
 		if !on[a.TrackingNumber] || seen[a.TrackingNumber] {
 			return fmt.Errorf("attempt of %q is not a first attempt of a package on the route", a.TrackingNumber)
 		}
@@ -67,6 +75,12 @@ func checkSnapshotAttempts(s Snapshot) error {
 	}
 	if s.State == StateCompleted && len(s.Attempts) != len(on) {
 		return errors.New("a COMPLETED route has an attempt for every package")
+	}
+	if (s.State == StateClosed) != (skipped > 0) {
+		return errors.New("NOT_ATTEMPTED attempts exist exactly on a CLOSED route")
+	}
+	if s.State == StateClosed && len(s.Attempts) != len(on) {
+		return errors.New("a CLOSED route has an attempt for every package")
 	}
 	return nil
 }

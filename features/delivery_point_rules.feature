@@ -126,6 +126,15 @@ Feature: Delivery point profile rules taken from the documentation
       | 60   | 1      | flagged     | 2       |
       | 61   | 0      | not flagged | 1       |
 
+  Scenario: An attempt reported more than 60 days before the newest one opens no strike
+    Given the packages "TRK-1", "TRK-2" and "TRK-3" of the stop "k-a" each ride their own started route
+    When on route "route-1" the driver records "TRK-1" as failed with the detail "NOT_HOME" because "nobody answered" on day 100
+    And on route "route-2" the driver records "TRK-2" as failed with the detail "NOT_HOME" because "nobody answered" on day 101
+    And on route "route-3" the driver records "TRK-3" as failed with the detail "NOT_HOME" because "nobody answered" on day 11
+    Then exactly 1 "DeliveryPointFlagged" event was published
+    And the delivery point "k-a" has 2 open strikes
+    And the delivery point "k-a" is flagged
+
   Scenario: The flag clears when old strikes decay at the next observation
     Given the packages "TRK-1", "TRK-2" and "TRK-3" of the stop "k-a" each ride their own started route
     And on route "route-1" the driver records "TRK-1" as failed with the detail "NOT_HOME" because "nobody answered"

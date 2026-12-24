@@ -2,9 +2,12 @@ package usecases
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/claudioed/last-mile-delivery/internal/application/views"
+	"github.com/claudioed/last-mile-delivery/internal/domain/partner"
+	"github.com/claudioed/last-mile-delivery/internal/domain/route"
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
 	"github.com/claudioed/last-mile-delivery/internal/domain/wave"
 )
@@ -120,6 +123,10 @@ func (uc *DispatchWave) Execute(ctx context.Context, id wave.ID) (views.Wave, er
 // reinductLeftovers moves the packages inducted in the wave that no route of it
 // holds onto the next wave.
 func (w writer) reinductLeftovers(ctx context.Context, wv *wave.DeliveryWave) error {
+	// Next waves in one ordered lock, before the first placement (ADR 0022).
+	if err := w.Waves.LockOpen(ctx, wv.StationNodeID(), w.now()); err != nil {
+		return err
+	}
 	routed, err := w.Routes.PackagesInWave(ctx, wv.ID())
 	if err != nil {
 		return err
@@ -143,10 +150,72 @@ func (w writer) reinductLeftovers(ctx context.Context, wv *wave.DeliveryWave) er
 	return nil
 }
 
+// refuseInactivePartner refuses to start a route whose partner is INACTIVE
+// (route.ErrPartnerInactive, 409 partner-inactive): a deactivated partner
+// starts no route. Such a PLANNED route exists only between a PlanRoute that
+// committed concurrently with the deactivation and the heal pass that
+// releases it (ADR 0022).
+func (w writer) refuseInactivePartner(ctx context.Context, r *route.Route) error {
+	p, err := w.Partners.Get(ctx, r.DSPID())
+	if err != nil {
+		return err
+	}
+	if p.State() != partner.StateActive {
+		return fmt.Errorf("%w: StartRoute of route %s needs partner %s ACTIVE but it is %s", route.ErrPartnerInactive, r.ID(), p.ID(), p.State())
+	}
+	return nil
+}
+
+// lockOwnAndNextOpen locks, in one ordered statement, the station's OPEN
+// waves from the given wave's cutoff on (the wave itself included while it
+// is OPEN) and every one a placement can pick now.
+func (w writer) lockOwnAndNextOpen(ctx context.Context, id wave.ID) error {
+	wv, err := w.Waves.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	after := w.now()
+	if own := wv.InductCutoffAt().Add(-time.Nanosecond); own.Before(after) {
+		after = own
+	}
+	return w.Waves.LockOpen(ctx, wv.StationNodeID(), after)
+}
+
+// lockedRoute loads a route with its wave for a writer that may complete the
+// wave or re-induct onto a next wave. Lock order (ADR 0022): the route's own
+// wave row first (waiting), and only then the route, read again after the
+// lock so the writer never acts on a route another writer changed while it
+// waited.
+func (w writer) lockedRoute(ctx context.Context, id route.ID) (*route.Route, *wave.DeliveryWave, error) {
+	r, err := w.Routes.Get(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := w.Waves.Lock(ctx, r.WaveID()); err != nil {
+		return nil, nil, err
+	}
+	wv, err := w.Waves.Get(ctx, r.WaveID())
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err = w.Routes.Get(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return r, wv, nil
+}
+
 // completeWaveIfDone completes a DISPATCHED wave when every route of it is
 // COMPLETED (policy CompleteWaveOnLastRoute, A9); otherwise it returns the wave
-// as stored.
+// as stored. It takes the wave row lock before it counts the open routes, so
+// two writers finishing the last two routes of the wave (a DELIVERED or
+// COLLECTED last attempt on each, or one of those and a CloseRoute) can not
+// each see the other's route still open and leave the wave DISPATCHED
+// (ADR 0022).
 func (w writer) completeWaveIfDone(ctx context.Context, id wave.ID) (*wave.DeliveryWave, error) {
+	if err := w.Waves.Lock(ctx, id); err != nil {
+		return nil, err
+	}
 	wv, err := w.Waves.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -230,6 +299,11 @@ func NewCancelWave(d Deps) *CancelWave { return &CancelWave{writer{d}} }
 // holds onto the next eligible wave (G17); a package no wave takes is deferred.
 func (uc *CancelWave) Execute(ctx context.Context, cmd CancelWaveCommand) (views.Wave, error) {
 	return transact(ctx, uc.UoW, func(ctx context.Context) (views.Wave, error) {
+		// Its own OPEN wave and the next ones in one ordered lock, before
+		// the cancel writes anything (ADR 0022).
+		if err := uc.lockOwnAndNextOpen(ctx, cmd.WaveID); err != nil {
+			return views.Wave{}, err
+		}
 		wv, err := uc.mutateWave(ctx, cmd.WaveID, func(w *wave.DeliveryWave) ([]shared.Event, error) {
 			return w.Cancel(cmd.Reason, uc.now())
 		})

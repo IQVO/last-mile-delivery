@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -81,10 +82,11 @@ func loadAttempts(ctx context.Context, q querier, routeID string) ([]route.Attem
 	return out, rows.Err()
 }
 
-// PackagesInWave returns every tracking number of every route of the wave.
+// PackagesInWave returns every tracking number of every route of the wave
+// that is not RELEASED (ADR 0022).
 func (r *RouteRepository) PackagesInWave(ctx context.Context, id wave.ID) ([]string, error) {
 	rows, err := queryFor(ctx, r.pool).Query(ctx, `SELECT p.tracking_number FROM route_stop_packages p
-		JOIN routes r ON r.route_id = p.route_id WHERE r.wave_id = $1 ORDER BY p.tracking_number`, string(id))
+		JOIN routes r ON r.route_id = p.route_id WHERE r.wave_id = $1 AND r.state <> 'RELEASED' ORDER BY p.tracking_number`, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("packages in wave: %w", err)
 	}
@@ -100,11 +102,66 @@ func (r *RouteRepository) PackagesInWave(ctx context.Context, id wave.ID) ([]str
 	return out, rows.Err()
 }
 
-// CountUncompleted returns how many routes of the wave are not COMPLETED.
+// CountUncompleted returns how many routes of the wave are neither COMPLETED,
+// CLOSED (ADR 0021) nor RELEASED (ADR 0022).
 func (r *RouteRepository) CountUncompleted(ctx context.Context, id wave.ID) (int, error) {
 	var n int
-	err := queryFor(ctx, r.pool).QueryRow(ctx, `SELECT count(*) FROM routes WHERE wave_id = $1 AND state <> 'COMPLETED'`, string(id)).Scan(&n)
+	err := queryFor(ctx, r.pool).QueryRow(ctx, `SELECT count(*) FROM routes WHERE wave_id = $1 AND state NOT IN ('COMPLETED', 'CLOSED', 'RELEASED')`, string(id)).Scan(&n)
 	return n, err
+}
+
+// ListOfPartner returns at most limit ids of the partner's routes in state,
+// ascending.
+func (r *RouteRepository) ListOfPartner(ctx context.Context, dsp partner.ID, state route.State, limit int) ([]route.ID, error) {
+	return r.listIDs(ctx, `SELECT route_id FROM routes WHERE dsp_id = $1 AND state = $2 ORDER BY route_id LIMIT $3`, string(dsp), string(state), limit)
+}
+
+// ListPlannedOfInactivePartners returns at most limit ids of PLANNED routes of
+// INACTIVE partners after the cursor, ascending.
+func (r *RouteRepository) ListPlannedOfInactivePartners(ctx context.Context, after route.ID, limit int) ([]route.ID, error) {
+	return r.listIDs(ctx, `SELECT r.route_id FROM routes r JOIN delivery_service_partners p ON p.dsp_id = r.dsp_id
+		WHERE r.state = 'PLANNED' AND p.state = 'INACTIVE' AND r.route_id > $1 ORDER BY r.route_id LIMIT $2`, string(after), limit)
+}
+
+func (r *RouteRepository) listIDs(ctx context.Context, sql string, args ...any) ([]route.ID, error) {
+	rows, err := queryFor(ctx, r.pool).Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list routes: %w", err)
+	}
+	defer rows.Close()
+	out := []route.ID{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, route.ID(id))
+	}
+	return out, rows.Err()
+}
+
+// TryLock locks the route row for the current transaction without waiting
+// (FOR UPDATE SKIP LOCKED): false when another transaction holds it. Outside a
+// unit of work the lock would end with the statement, so callers run it
+// inside one.
+func (r *RouteRepository) TryLock(ctx context.Context, id route.ID) (bool, error) {
+	q := queryFor(ctx, r.pool)
+	var got string
+	err := q.QueryRow(ctx, `SELECT route_id FROM routes WHERE route_id = $1 FOR UPDATE SKIP LOCKED`, string(id)).Scan(&got)
+	if err == nil {
+		return true, nil
+	}
+	if !errors.Is(missOr(err), ports.ErrNotFound) {
+		return false, err
+	}
+	var exists bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM routes WHERE route_id = $1)`, string(id)).Scan(&exists); err != nil {
+		return false, err
+	}
+	if !exists {
+		return false, ports.ErrNotFound
+	}
+	return false, nil
 }
 
 // Save persists the route under the optimistic rule and appends the stops (on

@@ -96,6 +96,23 @@ func TestAnalyticsConsumerAcknowledgesDeliveryPointFlaggedSilently(t *testing.T)
 	}
 }
 
+// A closed route's PackageNotAttempted is not an attempt: the projection never
+// reads it, so the route keeps a package without an attempt and is never
+// counted COMPLETED (ADR 0021).
+func TestAnalyticsConsumerAcknowledgesPackageNotAttemptedSilently(t *testing.T) {
+	warns := &warnCounter{}
+	p, dlq := &fakeProjection{}, &analyticsDLQ{}
+	c := analyticsConsumer(p, dlq, slog.New(warns))
+	data := map[string]any{"routeId": "r1", "waveId": "w1", "trackingNumber": "T1", "stationNodeId": "s1", "closedAt": "2026-10-24T15:00:00Z", "reason": "van broke down"}
+	msg := kafkago.Message{Value: ownEvent(t, entityRoute, "PackageNotAttempted", "r1", data)}
+	if err := c.HandleMessage(context.Background(), msg); err != nil {
+		t.Fatal(err)
+	}
+	if warns.warns != 0 || len(p.events) != 0 || len(dlq.msgs) != 0 {
+		t.Fatalf("warns=%d applied=%d dlq=%d, want all zero", warns.warns, len(p.events), len(dlq.msgs))
+	}
+}
+
 func TestSkipWarnInterval(t *testing.T) {
 	if skipWarnEvery() != time.Minute {
 		t.Fatalf("skipWarnEvery = %v", skipWarnEvery())
@@ -104,12 +121,17 @@ func TestSkipWarnInterval(t *testing.T) {
 
 func TestNewAnalyticsConsumerWiring(t *testing.T) {
 	c := NewAnalyticsConsumer([]string{"localhost:1"}, OwnTopics(), AnalyticsDLQTopic, "group-x", &fakeProjection{}, nil)
-	if c.Topic != OwnEventsTopic || c.DLQTopic != AnalyticsDLQTopic || c.Reader == nil || c.DLQ == nil || c.Logger == nil {
+	if c.Topic != OwnEventsTopic || c.DLQTopic != AnalyticsDLQTopic || c.Reader != nil || c.DLQ == nil || c.Logger == nil {
 		t.Fatalf("consumer = %+v", c)
 	}
-	r, ok := c.Reader.(*kafkago.Reader)
-	if !ok || !reflect.DeepEqual(r.Config().GroupTopics, OwnTopics()) || r.Config().GroupID != "group-x" || r.Config().Topic != "" {
-		t.Fatalf("the reader must subscribe the group to both own topics, config = %+v", c.Reader)
+	// The reader is built by Run after the topic wait (ADR 0023): the
+	// constructor only holds the config it will be built from.
+	cfg := c.lazy.cfg
+	if !reflect.DeepEqual(cfg.GroupTopics, OwnTopics()) || cfg.GroupID != "group-x" || cfg.Topic != "" {
+		t.Fatalf("the reader must subscribe the group to both own topics, config = %+v", cfg)
+	}
+	if !reflect.DeepEqual(c.wait.topics, OwnTopics()) {
+		t.Fatalf("the wait must cover both own topics, got %v", c.wait.topics)
 	}
 	want := []string{"retailnetwork.last-mile-delivery.events", "retailnetwork.last-mile-delivery.analytics"}
 	if !reflect.DeepEqual(OwnTopics(), want) || AnalyticsDLQTopic != "retailnetwork.last-mile-delivery.analytics.dlq" {

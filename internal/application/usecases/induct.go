@@ -157,6 +157,11 @@ func (w writer) retryWaiting(ctx context.Context, h *history.History, at time.Ti
 // sweepWaiting inducts the packages that wait at the station (policy
 // InductDeferredOnSchedule), oldest first, at most SweepLimit.
 func (w writer) sweepWaiting(ctx context.Context, station string) ([]shared.Event, error) {
+	// The station's OPEN waves (the new one included) in one ordered lock,
+	// before the first placement (ADR 0022).
+	if err := w.Waves.LockOpen(ctx, station, w.now()); err != nil {
+		return nil, err
+	}
 	waiting, err := w.Histories.ListWaiting(ctx, station, SweepLimit)
 	if err != nil {
 		return nil, err

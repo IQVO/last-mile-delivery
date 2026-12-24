@@ -152,11 +152,17 @@ func run(ctx context.Context, env func(string) string) error {
 	return serve(ctx, logger, cfg.adminAddr, serviceName, pool, consumer)
 }
 
-// serve runs the admin server and the consumer until ctx is cancelled or one
-// of them fails, then drains both.
-func serve(ctx context.Context, logger *slog.Logger, addr, serviceName string, pool *pgxpool.Pool, consumer *inboundkafka.AnalyticsConsumer) error {
+// serve runs the admin server and the consumer until ctx is cancelled, the
+// consumer fails or the admin server fails. Every one of these exits takes the
+// same ordered path (shutDownInOrder): /readyz turns not-ready, the admin
+// server shuts down, then the consumer is cancelled and waited for. run closes
+// the analytical pool only after this returns, so the pool is never closed
+// under a consumer still writing or an admin server still answering /readyz.
+// A failure is returned once that path ran, so the pod exits non-zero and
+// restarts.
+func serve(ctx context.Context, logger *slog.Logger, addr, serviceName string, db pinger, consumer consumerLoop) error {
 	var notReady atomic.Bool
-	admin := &http.Server{Addr: addr, Handler: newAdminMux(&notReady, pool, logger, serviceName), ReadHeaderTimeout: 5 * time.Second}
+	admin := &http.Server{Addr: addr, Handler: newAdminMux(&notReady, db, logger, serviceName), ReadHeaderTimeout: 5 * time.Second}
 	adminErr := make(chan error, 1)
 	go func() {
 		logger.Info("projector admin server listening", "addr", addr)
@@ -169,23 +175,44 @@ func serve(ctx context.Context, logger *slog.Logger, addr, serviceName string, p
 	consumerDone := make(chan error, 1)
 	go func() { consumerDone <- consumer.Run(consumerCtx) }()
 
+	var cause error
 	select {
 	case err := <-consumerDone:
 		// The consumer only returns on an unrecoverable reader/commit failure
-		// here: exit non-zero so the pod restarts.
-		return fmt.Errorf("analytics consumer stopped unexpectedly: %w", err)
+		// here. It already returned, so there is nothing left to wait for.
+		cause, consumerDone = fmt.Errorf("analytics consumer stopped unexpectedly: %w", err), nil
 	case err := <-adminErr:
-		return fmt.Errorf("admin server failed: %w", err)
+		cause = fmt.Errorf("admin server failed: %w", err)
 	case <-ctx.Done():
 	}
-	// Graceful shutdown: flip readiness first, drain the admin server, then
-	// let the consumer finish the message in flight before the pool closes.
+	err := shutDownInOrder(logger, admin, &notReady, cancelConsumer, consumerDone)
+	if cause != nil {
+		return cause
+	}
+	return err
+}
+
+// shutDownInOrder flips readiness first, drains the admin server, then
+// cancels the consumer and lets it finish the message in flight, all under
+// shutdownTimeout. A nil consumerDone means the consumer already returned. It
+// returns the admin shutdown error joined with a consumer failure.
+func shutDownInOrder(logger *slog.Logger, admin *http.Server, notReady *atomic.Bool, cancelConsumer context.CancelFunc,
+	consumerDone <-chan error,
+) error {
 	notReady.Store(true)
 	deadline, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	shutdownErr := admin.Shutdown(deadline)
 	cancelConsumer()
+	if consumerDone == nil {
+		return shutdownErr
+	}
 	return drainConsumer(deadline, consumerDone, shutdownErr, logger)
+}
+
+// consumerLoop is the analytics consumer as serve drives it.
+type consumerLoop interface {
+	Run(ctx context.Context) error
 }
 
 // drainConsumer waits for the consumer after its context was cancelled. The
@@ -216,8 +243,22 @@ type pinger interface {
 func newAdminMux(notReady *atomic.Bool, db pinger, logger *slog.Logger, serviceName string) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r)))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName)))
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
+	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" })))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/healthz" {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(requestlog.RequestLogger(logger))
 	r.Use(middleware.Recoverer)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { status(w, http.StatusOK, "ok") })

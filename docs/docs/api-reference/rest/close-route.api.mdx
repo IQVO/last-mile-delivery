@@ -1,0 +1,70 @@
+---
+id: close-route
+title: "Close a route with packages unattempted (CloseRoute)"
+description: "OUT_FOR_DELIVERY to the terminal CLOSED (ADR 0021). Every package without an attempt publishes PackageNotAttempted and is re-inducted onto the next eligible wave, or deferred (PackageInductionDeferred), in the same transaction. No failed attempt is counted and no delivery point is flagged. The attempts already recorded are kept; the route's attempts list leaves the unattempted packages out. The last route of the wave to be COMPLETED or CLOSED completes the wave. A route that is not OUT_FOR_DELIVERY, or whose every package has an attempt, is 409 illegal-transition (not stored under the Idempotency-Key, ADR 0019); a missing or invalid closedAt or reason is 422 validation-failed."
+sidebar_label: "Close a route with packages unattempted (CloseRoute)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/last-mile-delivery-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Close a route with packages unattempted (CloseRoute)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/routes/{routeId}/closures"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+OUT_FOR_DELIVERY to the terminal CLOSED (ADR 0021). Every package without an attempt publishes PackageNotAttempted and is re-inducted onto the next eligible wave, or deferred (PackageInductionDeferred), in the same transaction. No failed attempt is counted and no delivery point is flagged. The attempts already recorded are kept; the route's attempts list leaves the unattempted packages out. The last route of the wave to be COMPLETED or CLOSED completes the wave. A route that is not OUT_FOR_DELIVERY, or whose every package has an attempt, is 409 illegal-transition (not stored under the Idempotency-Key, ADR 0019); a missing or invalid closedAt or reason is 422 validation-failed.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./close-route.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./close-route.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./close-route.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

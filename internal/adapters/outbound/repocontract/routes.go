@@ -16,6 +16,12 @@ var routeCases = []named{
 	{unknownIDCase, routeGetMiss},
 	{concurrencyCase, routeConcurrency},
 	{"packages in a wave and uncompleted routes count every route of the wave only", routeWaveQueries},
+	{"a closed route round-trips its not-attempted packages and counts as done", routeClosed},
+	{"a collected attempt round-trips", routeCollected},
+	{"a released route round-trips, holds no package and counts as done", routeReleased},
+	{"routes of a partner by state are listed ascending and bounded", routeListOfPartner},
+	{"planned routes of inactive partners are listed after the cursor", routeListPlannedOfInactive},
+	{"try-lock takes a free route and misses an unknown one", routeTryLock},
 }
 
 var partnerCases = []named{

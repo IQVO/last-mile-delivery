@@ -3,7 +3,7 @@ Feature: Route rules taken from the documentation
   aggregate design canvas (Route), the domain events (StopEtaWindowAssigned,
   DeliveryAttempted) and ADR 0002 (A12 to A19): van capacity at the boundary, what
   a route may hold, the start events and the ETA window arithmetic, the attempt
-  rules and what RetryNextWave does after a failure.
+  rules, what RetryNextWave does after a failure and CloseRoute (ADR 0021).
 
   Background:
     Given a delivery station "node-ds-01"
@@ -93,14 +93,39 @@ Feature: Route rules taken from the documentation
     Then the response is 409
     And the response problem is "partner-station-mismatch"
 
-  Scenario: Deactivating a partner after planning does not touch the planned route
+  # --- Partner deactivation releases the routes not yet on the road (ADR 0022) ---
+
+  Scenario: Deactivating a partner releases its planned route back to the wave's planning pool
     Given the packages "TRK-1" are inducted in wave "wave-1" and induction is closed
     And the planner plans a route with 1 stops
-    And the partner "dsp-1" is deactivated
-    When the planner dispatches wave "wave-1"
+    And a partner "dsp-2" for the station "node-ds-01" with a van of 3
+    When the partner "dsp-1" is deactivated
+    Then route "route-1" is "RELEASED"
+    And the event "RouteReleased" was published for route "route-1"
+    When the client posts to "/routes" with a fresh key and body:
+      """
+      {"waveId":"wave-1","dspId":"dsp-2","stops":[{"stopNo":1,"trackingNumbers":["TRK-1"]}]}
+      """
+    Then the response is 201
+    And exactly 2 "RoutePlanned" event was published
+
+  Scenario: Deactivating a partner releases a planned route of a dispatched wave and its package waits at the station
+    Given the packages "TRK-1" are inducted in wave "wave-1" and induction is closed
+    And the planner plans a route with 1 stops
+    And the planner dispatches wave "wave-1"
+    When the partner "dsp-1" is deactivated
+    Then route "route-1" is "RELEASED"
+    And the package "TRK-1" waits at the station
+    And wave "wave-1" is "COMPLETED"
+
+  Scenario: Deactivating a partner leaves a route already out for delivery untouched
+    Given the packages "TRK-1" are inducted in wave "wave-1" and induction is closed
+    And the planner plans a route with 1 stops
+    And the planner dispatches wave "wave-1"
     And the driver starts route "route-1"
-    Then the request is accepted
-    And route "route-1" is "OUT_FOR_DELIVERY"
+    When the partner "dsp-1" is deactivated
+    Then route "route-1" is "OUT_FOR_DELIVERY"
+    And exactly 0 "RouteReleased" event was published
 
   # --- DispatchWave: the packages no route holds (A11) ---
 
@@ -469,3 +494,38 @@ Feature: Route rules taken from the documentation
     When the package "TRK-1" arrives at the station
     Then the package "TRK-1" is "RETURN_INITIATED"
     And wave "wave-2" holds 0 packages
+
+  # --- CloseRoute (ADR 0021) ---
+
+  Scenario: A driver who skips a package closes the route; the package goes to the next wave and the wave completes
+    Given a wave "wave-2" with its cutoff in 48 hours and capacity 5
+    And a started route "route-1" with the packages "TRK-1" and "TRK-2"
+    And on route "route-1" the driver records "TRK-1" as delivered
+    When the client posts to "/routes/route-1/closures" with a fresh key and body:
+      """
+      {"closedAt":"2026-10-24T15:00:00Z","reason":"van broke down"}
+      """
+    Then the response is 200
+    And the response field "state" is "CLOSED"
+    And route "route-1" is "CLOSED"
+    And the package "TRK-2" is inducted in wave "wave-2"
+    And the package "TRK-2" is "INDUCTED"
+    And the package "TRK-2" failed 0 times
+    And exactly 1 "PackageNotAttempted" event was published
+    And exactly 0 "PackageInductionDeferred" events were published
+    And wave "wave-1" is "COMPLETED"
+
+  Scenario: A skipped package finding no next wave waits at the station when the route is closed
+    Given a started route "route-1" with the packages "TRK-1" and "TRK-2"
+    When the client posts to "/routes/route-1/closures" with a fresh key and body:
+      """
+      {"closedAt":"2026-10-24T15:00:00Z","reason":"van broke down"}
+      """
+    Then the response is 200
+    And route "route-1" is "CLOSED"
+    And the package "TRK-1" waits at the station
+    And the package "TRK-2" waits at the station
+    And the package "TRK-1" failed 0 times
+    And exactly 2 "PackageNotAttempted" events were published
+    And exactly 2 "PackageInductionDeferred" events were published
+    And wave "wave-1" is "COMPLETED"

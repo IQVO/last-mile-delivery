@@ -29,7 +29,7 @@ It is a context of its own because the last mile has a different clock and capac
 | Aggregate | Owns |
 | --- | --- |
 | `DeliveryWave` | one dispatch wave of one station on one service date: cutoff, window, stop capacity, the inducted packages grouped into stops; states `OPEN`, `INDUCTION_CLOSED`, `DISPATCHED`, `COMPLETED`, `CANCELLED` |
-| `Route` | one partner's van route within a wave: ordered stops, attempts; states `PLANNED`, `OUT_FOR_DELIVERY`, `COMPLETED` |
+| `Route` | one partner's van route within a wave: ordered stops, attempts; states `PLANNED`, `OUT_FOR_DELIVERY`, `COMPLETED`, `CLOSED` ([ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)), `RELEASED` ([ADR 0022](/docs/adr/0022-partner-deactivation-releases-planned-routes)) |
 | `DeliveryServicePartner` | an independent delivery business contracted to a station, its van capacity; `ACTIVE` or `INACTIVE` |
 | `PackageAttemptHistory` | per tracking number: where the package is in its last-mile life and how many attempts failed (at most 3) |
 

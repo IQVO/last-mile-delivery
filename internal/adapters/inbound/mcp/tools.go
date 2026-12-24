@@ -194,7 +194,8 @@ func (d Deps) getRoute(ctx context.Context, in routeIDInput) (routeView, error) 
 // --- registry -----------------------------------------------------------------
 
 // registerTools adds the three read-only tools. Every tool is annotated
-// read-only, idempotent and closed-world; TestToolSurface pins the set and
+// read-only, idempotent and closed-world and declares authority L1
+// (docs/adr/0020); TestToolSurface pins the set and
 // fails the build on any write-verb name (docs/adr/0006).
 func (d Deps) registerTools(server *mcp.Server) {
 	closedWorld := false
@@ -210,6 +211,7 @@ func (d Deps) registerTools(server *mcp.Server) {
 			"no wave is an empty list. Read-only; a malformed station or a serviceDate that is not YYYY-MM-DD fails with " +
 			"validation-failed.",
 		Annotations: readOnly,
+		Meta:        authorityMeta(authorityL1),
 	}, d.listWaves)
 
 	addTool(server, &mcp.Tool{
@@ -219,15 +221,20 @@ func (d Deps) registerTools(server *mcp.Server) {
 			"stop's first induction. Each stop carries its trackingNumbers and destinationPostalPrefix when the label data " +
 			"had it; no address is ever returned. Read-only; an unknown wave fails with not-found.",
 		Annotations: readOnly,
+		Meta:        authorityMeta(authorityL1),
 	}, d.getWaveStops)
 
 	addTool(server, &mcp.Tool{
 		Name: "get_route",
-		Description: "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY or COMPLETED), " +
+		Description: "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY, COMPLETED, " +
+			"CLOSED or RELEASED; CLOSED is terminal, ADR 0021: the route was closed with packages never attempted; " +
+			"RELEASED is terminal, ADR 0022: the route was released before the van left because its partner was deactivated), " +
 			"its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts " +
 			"(omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or " +
-			"FAILED, the optional outcomeDetail, failureReason, at). Read-only; an unknown route fails with not-found.",
+			"FAILED, the optional outcomeDetail, failureReason, at); a package without an attempt, such as one skipped " +
+			"by a close, is not listed. Read-only; an unknown route fails with not-found.",
 		Annotations: readOnly,
+		Meta:        authorityMeta(authorityL1),
 	}, d.getRoute)
 }
 

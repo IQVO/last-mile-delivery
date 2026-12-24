@@ -44,6 +44,12 @@ func acknowledgedTypes() map[string]bool {
 	return map[string]bool{
 		cloudevents.Type(entityHistory, "PackageInductionDeferred"): true,
 		cloudevents.Type(entityPoint, "DeliveryPointFlagged"):       true,
+		// A closed route's unattempted package (ADR 0021) is not an attempt,
+		// so the route never counts COMPLETED.
+		cloudevents.Type(entityRoute, "PackageNotAttempted"): true,
+		// A released route (ADR 0022) never left the station: no report
+		// counts it.
+		cloudevents.Type(entityRoute, "RouteReleased"): true,
 	}
 }
 

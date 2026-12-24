@@ -1,0 +1,62 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://last-mile-delivery-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "Last-Mile Delivery agent of the retail network: the read-only source of truth for a delivery station's waves and for the routes its delivery service partners run. It answers which waves a station runs on a service date (state, induct cutoff, delivery window, stop capacity and what is left) and where one route stands (its stops with their derived outcome and every recorded delivery attempt). It never schedules a wave, plans a route or records an attempt, and it does not decide induction or dispatch.",
+  "name": "last-mile-delivery",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/last-mile-delivery"
+  },
+  "skills": [
+    {
+      "description": "Read the delivery waves of one station on one service date, ordered by inductCutoffAt: state (OPEN, INDUCTION_CLOSED, DISPATCHED, COMPLETED or CANCELLED), the induct cutoff and delivery window, the stop capacity with assignedStops and remainingStops, and cancelReason on a cancelled wave. A station and date with no wave is an empty list. A station id or serviceDate that is not YYYY-MM-DD answers a 422 validation-failed problem. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"list_waves\",\"arguments\":{\"stationNodeId\":\"node-ds-01\",\"serviceDate\":\"2026-10-24\"}}"
+      ],
+      "id": "list_waves",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "List a station's delivery waves for a day",
+      "tags": [
+        "delivery-wave",
+        "station",
+        "read"
+      ]
+    },
+    {
+      "description": "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY or COMPLETED), its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts (omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or FAILED, the optional outcomeDetail, failureReason, at). Answers a 404 not-found problem when no route has that id. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"get_route\",\"arguments\":{\"routeId\":\"route-1\"}}"
+      ],
+      "id": "get_route",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Look up where one route stands",
+      "tags": [
+        "route",
+        "delivery-attempt",
+        "read"
+      ]
+    }
+  ],
+  "version": "1.0.0"
+}

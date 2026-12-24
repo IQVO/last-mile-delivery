@@ -78,7 +78,9 @@ type Route struct {
 	Attempts      []Attempt
 }
 
-// RouteFrom builds the view of a route.
+// RouteFrom builds the view of a route. The internal NOT_ATTEMPTED outcome of
+// a closed route is not an attempt, so it is left out of the attempts
+// (ADR 0021): the route's CLOSED state and its stops without an outcome tell it.
 func RouteFrom(r *route.Route) Route {
 	out := Route{
 		RouteID: string(r.ID()), WaveID: string(r.WaveID()), DSPID: string(r.DSPID()), StationNodeID: r.StationNodeID(),
@@ -89,6 +91,9 @@ func RouteFrom(r *route.Route) Route {
 		out.Stops = append(out.Stops, Stop{StopNo: s.No, TrackingNumbers: s.TrackingNumbers, Outcome: string(outcome)})
 	}
 	for _, a := range r.Attempts() {
+		if a.Outcome == route.OutcomeNotAttempted {
+			continue
+		}
 		out.Attempts = append(out.Attempts, AttemptFrom(r.ID(), a))
 	}
 	return out

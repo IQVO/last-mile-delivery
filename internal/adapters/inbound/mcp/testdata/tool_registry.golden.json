@@ -1,11 +1,14 @@
 [
   {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
     "annotations": {
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY or COMPLETED), its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts (omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or FAILED, the optional outcomeDetail, failureReason, at). Read-only; an unknown route fails with not-found.",
+    "description": "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED or RELEASED; CLOSED is terminal, ADR 0021: the route was closed with packages never attempted; RELEASED is terminal, ADR 0022: the route was released before the van left because its partner was deactivated), its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts (omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or FAILED, the optional outcomeDetail, failureReason, at); a package without an attempt, such as one skipped by a close, is not listed. Read-only; an unknown route fails with not-found.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -123,6 +126,9 @@
     }
   },
   {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
     "annotations": {
       "idempotentHint": true,
       "openWorldHint": false,
@@ -185,6 +191,9 @@
     }
   },
   {
+    "_meta": {
+      "com.warehouse/authority": "L1"
+    },
     "annotations": {
       "idempotentHint": true,
       "openWorldHint": false,

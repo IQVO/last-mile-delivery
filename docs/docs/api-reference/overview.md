@@ -12,10 +12,10 @@ sidebar_position: 1
 
 | Interface | Source of truth | Notes |
 | --- | --- | --- |
-| REST | `apis/openapi.yaml` (OpenAPI 3.0.3, spec version 0.1.0) | The pages under *REST* in the sidebar are generated from the spec with `npm run gen-api-docs`; do not edit them by hand. Servers named in the spec: `http://localhost:8080`. Through Kong in the kind cluster: `http://localhost:8000/api/last-mile-delivery` (prefix stripped before the pod). |
+| REST | `apis/openapi.yaml` (OpenAPI 3.0.3, spec version 0.1.0) | The pages under *REST* in the sidebar are generated from the spec with `npm run gen-api-docs`; do not edit them by hand. Servers named in the spec: `http://localhost:8080`. Through Kong in the k3s cluster: `http://localhost:8000/api/last-mile-delivery` (prefix stripped before the pod). |
 | Events | `apis/asyncapi.yaml` (AsyncAPI 3.0.0, version 1.0.0) | Summarised on the [event catalogue](/docs/api-reference/events); every field on [Domain events](/docs/ddd/domain-events). |
 | MCP | [ADR 0006](/docs/adr/0006-mcp-server-adoption), `internal/adapters/inbound/mcp` | `cmd/mcp` serves Streamable HTTP on `/mcp` and `/` (port 8090; through Kong `/api/mcp/last-mile-delivery`). Three read-only tools, no write tool: `list_waves`, `get_wave_stops`, `get_route`. See [MCP tools](/docs/mcp/tools). No auth, by fleet decision. |
-| A2A | [ADR 0009](/docs/adr/0009-a2a-inbound-adapter), `internal/adapters/inbound/a2a` | `cmd/a2a` serves JSON-RPC 2.0 on `/` and `/a2a` (port 8093; through Kong `/api/a2a/last-mile-delivery`) and the Agent Card at `/.well-known/agent-card.json`. Two read-only skills, no write skill: `list_waves` (`stationNodeId`, `serviceDate`) and `get_route` (`routeId`). No auth, by fleet decision. |
+| A2A | [ADR 0009](/docs/adr/0009-a2a-inbound-adapter), `internal/adapters/inbound/a2a` | `cmd/a2a` serves JSON-RPC 2.0 on `/` and `/a2a` (port 8093; through Kong `/api/a2a/last-mile-delivery`) and the Agent Card at `/.well-known/agent-card.json`. Two read-only skills, no write skill: `list_waves` (`stationNodeId`, `serviceDate`) and `get_route` (`routeId`), both tagged `authority:L1` ([ADR 0020](/docs/adr/0020-agent-authority-levels)). No auth, by fleet decision. |
 
 ## Endpoints
 
@@ -31,6 +31,7 @@ sidebar_position: 1
 | Routes | `GET /routes/{routeId}` | `getRoute` | `200`, stops with derived outcome and every attempt |
 | Routes | `POST /routes/{routeId}/starts` | `startRoute` | `200`, the route `OUT_FOR_DELIVERY` |
 | Routes | `POST /routes/{routeId}/attempts` | `recordAttempt` | `201`, the attempt; body `{trackingNumber, outcome, outcomeDetail?, failureReason?, at}` (`outcomeDetail`: `NOT_HOME`, `ACCESS_PROBLEM`, `OTHER` on `FAILED`, `SAFE_PLACE_USED` on `DELIVERED`; a mismatch is `422`; ADR 0014) |
+| Routes | `POST /routes/{routeId}/closures` | `closeRoute` | `200`, the route `CLOSED` (terminal); body `{closedAt, reason}`; every package without an attempt is re-inducted and raises `PackageNotAttempted`; a route whose every package has an attempt is `409 illegal-transition` ([ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)) |
 | Partners | `POST /partners` | `contractPartner` | `201`, the partner `ACTIVE`; body `{stationNodeId, vanCapacity}` |
 | Partners | `POST /partners/{dspId}/deactivations` | `deactivatePartner` | `200`, the partner `INACTIVE` |
 | Health | `GET /healthz`, `GET /readyz` | none (not in the spec) | `200`; `/readyz` is `503` while draining or when Postgres or Kafka is unreachable |

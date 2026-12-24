@@ -96,7 +96,8 @@ The layering is an executable test, not a convention: `internal/architecture/arc
 ## What it does
 
 - **Waves**: `DeliveryWave` is scheduled per station and service date (induct cutoff, delivery window, stop capacity), inducts packages, closes induction, dispatches, completes or is cancelled. Cancelling re-inducts its packages onto the next wave.
-- **Routes**: a `Route` hands packages inducted in its wave to a `DeliveryServicePartner`, starts out for delivery, records one attempt per package and completes; the wave completes with its last route.
+- **Routes**: a `Route` hands packages inducted in its wave to a `DeliveryServicePartner`, starts out for delivery, records one attempt per package and completes (or is closed with packages never attempted, `CLOSED`, ADR 0021); the wave completes with its last route.
+- **Partners**: deactivating a partner releases its `PLANNED` routes (`RELEASED`, `RouteReleased`): their packages go back to the wave's planning pool, or, once the wave is dispatched, onto the next wave; routes already `OUT_FOR_DELIVERY` run on. A route whose row another writer held is released by the heal loop within a minute ([ADR 0022](docs/adr/0022-partner-deactivation-releases-planned-routes.md)).
 - **Attempts**: `PackageAttemptHistory` counts failures per tracking number; the third failure publishes `PackageReturnInitiated`, a package with no eligible wave publishes `PackageInductionDeferred`.
 
 ## Domain events
@@ -112,7 +113,7 @@ Specified in `apis/asyncapi.yaml`:
 
 | Topic | Direction | Messages |
 |---|---|---|
-| `retailnetwork.last-mile-delivery.events` | publishes (via the transactional outbox) | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `WaveCostDeclared`, `PackageOutForDelivery`, `DeliveryAttempted`, `StopEtaWindowAssigned`, `PackageInductionDeferred`, `PackageReturnInitiated`, `DeliveryPointFlagged` |
+| `retailnetwork.last-mile-delivery.events` | publishes (via the transactional outbox) | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `WaveCostDeclared`, `WaveEmissionDeclared`, `PackageOutForDelivery`, `PackagePickupOut`, `DeliveryAttempted`, `StopEtaWindowAssigned`, `PackageNotAttempted`, `RouteReleased`, `PackageInductionDeferred`, `PackageReturnInitiated`, `DeliveryPointFlagged` |
 | `retailnetwork.last-mile-delivery.analytics` | publishes (analytics-only) | `RoutePlanned` |
 | `retailnetwork.linehaul-transportation.events` | consumes | `LoadArrived` |
 | `retailnetwork.node-topology.events` | consumes | `NodeRegistered`, `ServiceAreaAssigned` |
@@ -179,8 +180,9 @@ REST contract: [`apis/openapi.yaml`](apis/openapi.yaml) — 12 operations plus `
 | `GET` | `/routes/{routeId}` | One route |
 | `POST` | `/routes/{routeId}/starts` | Start out for delivery (Idempotency-Key) |
 | `POST` | `/routes/{routeId}/attempts` | Record one delivery attempt per package (Idempotency-Key) |
+| `POST` | `/routes/{routeId}/closures` | Close an `OUT_FOR_DELIVERY` route with packages never attempted: terminal `CLOSED`, the skipped packages are re-inducted ([ADR 0021](docs/adr/0021-close-route-with-packages-unattempted.md); Idempotency-Key) |
 | `POST` | `/partners` | Register a delivery service partner (Idempotency-Key) |
-| `POST` | `/partners/{dspId}/deactivations` | Deactivate a partner (Idempotency-Key) |
+| `POST` | `/partners/{dspId}/deactivations` | Deactivate a partner; its `PLANNED` routes become `RELEASED` in the same transaction, routes `OUT_FOR_DELIVERY` are untouched ([ADR 0022](docs/adr/0022-partner-deactivation-releases-planned-routes.md); Idempotency-Key) |
 
 ## Helm chart
 
@@ -196,11 +198,11 @@ helm template r charts/last-mile-delivery -f charts/last-mile-delivery/ci/defaul
 
 ### Running the MCP server in Kubernetes
 
-`cmd/mcp` ([ADR 0006](docs/adr/0006-mcp-server-adoption.md)) is a second deployable: the same read use cases the REST adapter serves, exposed to AI agents over the official MCP Go SDK on Streamable HTTP (`/mcp` and `/`, plus an open `/healthz`). Three tools, one per REST GET: `list_waves(stationNodeId, serviceDate)`, `get_wave_stops(waveId)`, `get_route(routeId)`; every input required, results camelCase like the REST bodies, typed errors carrying the REST problem slugs (`not-found`, `validation-failed`). Read-only is structural: no write use case is wired, no outbox, no consumer, Kafka never dialled, no auth (fleet decision). The chart deploys it as an optional `mcp` component (Service `:8090`, opt-in Kong route `/api/mcp/last-mile-delivery` → `/mcp`).
+`cmd/mcp` ([ADR 0006](docs/adr/0006-mcp-server-adoption.md)) is a second deployable: the same read use cases the REST adapter serves, exposed to AI agents over the official MCP Go SDK on Streamable HTTP (`/mcp` and `/`, plus an open `/healthz`). Three tools, one per REST GET: `list_waves(stationNodeId, serviceDate)`, `get_wave_stops(waveId)`, `get_route(routeId)`; every input required, results camelCase like the REST bodies, typed errors carrying the REST problem slugs (`not-found`, `validation-failed`). Read-only is structural: no write use case is wired, no outbox, no consumer, Kafka never dialled, no auth (fleet decision). Every tool declares agent authority `L1` in `_meta.com.warehouse/authority` ([ADR 0020](docs/adr/0020-agent-authority-levels.md)). The chart deploys it as an optional `mcp` component (Service `:8090`, opt-in Kong route `/api/mcp/last-mile-delivery` → `/mcp`).
 
 ### Running the A2A agent in Kubernetes
 
-`cmd/a2a` ([ADR 0009](docs/adr/0009-a2a-inbound-adapter.md)) is a third deployable: the same read use cases again, offered to peer agents as a goal-delegation surface over the official A2A Go SDK (JSON-RPC at `/` and `/a2a`, the Agent Card at `/.well-known/agent-card.json`, plus an open `/healthz`). Two skills derived from the MCP tools, sent as `{"skill": "<id>", "arguments": {...}}` in a data part: `list_waves(stationNodeId, serviceDate)` (a station's waves for a day) and `get_route(routeId)` (where one route stands). Input is strict (unknown arguments and trailing data are refused) and rejections are answered in-band as RFC 7807-shaped problems with the REST statuses (`not-found` 404, `validation-failed` 422, `internal-error` 500; request-shape problems 400), never as JSON-RPC errors. Read-only is structural, like MCP: no write use case, no outbox, no consumer, Kafka never dialled, no outbound A2A client, no auth (fleet decision). The chart deploys it as an optional `a2a` component (Service `:8093`, `A2A_AGENT_URL` defaulting to the in-cluster Service DNS, opt-in Kong route `/api/a2a/last-mile-delivery` → `/`).
+`cmd/a2a` ([ADR 0009](docs/adr/0009-a2a-inbound-adapter.md)) is a third deployable: the same read use cases again, offered to peer agents as a goal-delegation surface over the official A2A Go SDK (JSON-RPC at `/` and `/a2a`, the Agent Card at `/.well-known/agent-card.json`, plus an open `/healthz`). Two skills derived from the MCP tools, sent as `{"skill": "<id>", "arguments": {...}}` in a data part: `list_waves(stationNodeId, serviceDate)` (a station's waves for a day) and `get_route(routeId)` (where one route stands). Input is strict (unknown arguments and trailing data are refused) and rejections are answered in-band as RFC 7807-shaped problems with the REST statuses (`not-found` 404, `validation-failed` 422, `internal-error` 500; request-shape problems 400), never as JSON-RPC errors. Read-only is structural, like MCP: no write use case, no outbox, no consumer, Kafka never dialled, no outbound A2A client, no auth (fleet decision). Both skills carry the tag `authority:L1` ([ADR 0020](docs/adr/0020-agent-authority-levels.md)). The chart deploys it as an optional `a2a` component (Service `:8093`, `A2A_AGENT_URL` defaulting to the in-cluster Service DNS, opt-in Kong route `/api/a2a/last-mile-delivery` → `/`).
 
 ## Operator micro-frontend (`web/`)
 
@@ -226,7 +228,7 @@ lefthook wires the same targets as hooks (`lefthook install` once per clone): pr
 - **Unit**: `make test` — domain, use cases, handlers, adapters.
 - **BDD**: `make bdd` — godog scenarios in `features/` (11 feature files, 167 scenarios, 214 executed).
 - **Integration**: `make integration` — testcontainers Postgres + Kafka (incl. the `/readyz` 503 proof).
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins, config in `.gremlins.yaml`.
+- **Mutation**: `make mutation` (gremlins once per `internal/domain/*/` package and `internal/analytics/report`, as the blocking CI job `mutation-fast`) / `make mutation-full` — config in `.gremlins.yaml`, per-package numbers in `MUTATION.md`.
 - **Architecture fitness**: `make arch-test` — `internal/architecture/` (hexagonal rule, CloudEvents-only, catalogue, Kafka rules, outbox cap, read-only MCP/A2A).
 - **Web**: lint/typecheck/test/build of `web/` against `warehouse-ui-kit`.
 
@@ -234,7 +236,7 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `guide-lint`, `complexity`, `test`,
 
 ## Architecture Decision Records
 
-[docs/adr/](docs/adr/index.md) — index plus 18 ADRs (0001–0018: bounded context, aggregates and invariants, consumed contracts and local read models, CloudEvents envelope and type catalogue, runtime/outbox/HTTP and readiness, MCP server adoption, console remote, fleet observability standard, A2A inbound adapter, fleet REST API guideline, wave stop cost declaration, analytics read side, stop ETA window, delivery point profile, carrier area exclusion, wave stop emission declaration, return-pickup inductions, the delivery-point flag naming every package of a failed visit). `docs/docs/operations/before-first-release.md` is the packaging checklist (rows 5 to 9, the chart, are done; row 11, the registry secrets, is for the repo admin).
+[docs/adr/](docs/adr/index.md) — index plus 22 ADRs (0001–0022: bounded context, aggregates and invariants, consumed contracts and local read models, CloudEvents envelope and type catalogue, runtime/outbox/HTTP and readiness, MCP server adoption, console remote, fleet observability standard, A2A inbound adapter, fleet REST API guideline, wave stop cost declaration, analytics read side, stop ETA window, delivery point profile, carrier area exclusion, wave stop emission declaration, return-pickup inductions, the delivery-point flag naming every package of a failed visit, idempotency replay classes, agent authority levels, closing a route with packages unattempted, partner deactivation releasing its planned routes). `docs/docs/operations/before-first-release.md` is the packaging checklist (rows 5 to 9, the chart, are done; row 11, the registry secrets, is for the repo admin).
 
 ## License
 

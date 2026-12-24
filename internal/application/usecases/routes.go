@@ -81,6 +81,9 @@ func (uc *StartRoute) Execute(ctx context.Context, id route.ID) (views.Route, er
 		if wv.State() != wave.StateDispatched {
 			return views.Route{}, fmt.Errorf("%w: StartRoute needs wave %s DISPATCHED but it is %s", shared.ErrIllegalTransition, wv.ID(), wv.State())
 		}
+		if err := uc.refuseInactivePartner(ctx, r); err != nil {
+			return views.Route{}, err
+		}
 		events, err := r.Start(uc.now(), wv)
 		if err != nil {
 			return views.Route{}, err
@@ -137,11 +140,9 @@ func (uc *RecordAttempt) execute(ctx context.Context, cmd RecordAttemptCommand) 
 	var flagged []string
 	a, err := transact(ctx, uc.UoW, func(ctx context.Context) (views.Attempt, error) {
 		flagged = nil
-		r, err := uc.Routes.Get(ctx, cmd.RouteID)
-		if err != nil {
-			return views.Attempt{}, err
-		}
-		wv, err := uc.Waves.Get(ctx, r.WaveID())
+		// Every outcome may complete the wave, a FAILED one also re-inducts:
+		// the wave first, then the route (ADR 0022 lock order).
+		r, wv, err := uc.lockedRoute(ctx, cmd.RouteID)
 		if err != nil {
 			return views.Attempt{}, err
 		}
@@ -203,6 +204,10 @@ func (w writer) updateHistory(ctx context.Context, r *route.Route, cmd RecordAtt
 	if !h.WouldReturn() {
 		stopKey, _, err := w.stopInfo(ctx, cmd.TrackingNumber)
 		if err != nil {
+			return nil, err
+		}
+		// Next waves in one ordered lock before the placement (ADR 0022).
+		if err := w.Waves.LockOpen(ctx, r.StationNodeID(), cmd.At); err != nil {
 			return nil, err
 		}
 		id, evs, err := w.place(ctx, r.StationNodeID(), cmd.TrackingNumber, stopKey, cmd.At)

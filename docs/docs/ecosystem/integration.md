@@ -44,7 +44,7 @@ Relationship patterns: `node-topology` and `shipping-and-tracking` are Open Host
 - A message that can never be applied (not a CloudEvents 1.0 message, undecodable `data`, invalid values) is dead-lettered at once, without retries.
 - The DLQ publish itself is retried until it succeeds, so a message is never dropped silently.
 - A broker connection blip (read timeout, reset, EOF) is slept off with the same backoff for up to 10 consecutive failures; beyond that the consumer ends and the process exits non-zero so the orchestrator restarts it.
-- Topics are not provisioned: they are created by the first writer (`AllowAutoTopicCreation`), so a consumed topic that does not exist yet only shows as consumer retry logs, never as a failed `/readyz`.
+- Topics are not provisioned: they are created by the first writer (`AllowAutoTopicCreation`), so a consumed topic that does not exist yet is waited for: the consumer builds its reader and joins its group only once its topic exists (INFO `consumed topics do not exist yet`, ADR 0023), never a failed `/readyz` and never a restart.
 - A consumer group that has no committed offset starts at the first available offset and replays the topic; replays are safe because of the inbox.
 - Events are not guaranteed to arrive in an order across topics: `LoadArrived` can precede `NodeRegistered`. The `nodeType` on `LoadArrived` makes the station check independent of `rm_stations` when present; when absent a package arriving at an unknown node is ignored, not retried.
 
@@ -71,7 +71,7 @@ Written to `outbox_events` in the aggregate's transaction and published by the r
 | Client | Surface | Notes |
 | --- | --- | --- |
 | Station planner (person or console) | REST on `:8080`, Kong path `/api/last-mile-delivery` | `POST /waves`, `GET /waves`, `GET /waves/{waveId}/stops`, the colon verbs, `POST /routes`, `GET /routes/{routeId}`, `POST /partners` |
-| DSP driver app (external organisation) | REST: `POST /routes/{routeId}/starts`, `POST /routes/{routeId}/attempts` | Unauthenticated like all fleet APIs; a partner is an independent business using the published API |
+| DSP driver app (external organisation) | REST: `POST /routes/{routeId}/starts`, `POST /routes/{routeId}/attempts`, `POST /routes/{routeId}/closures` (CloseRoute to `CLOSED`, [ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)) | Unauthenticated like all fleet APIs; a partner is an independent business using the published API |
 | AI agents | MCP on `:8090` (`/mcp`), Kong `/api/mcp/last-mile-delivery` | three read-only tools, [MCP tools](/docs/mcp/tools) |
 | Peer agents | A2A on `:8093`, Kong `/api/a2a/last-mile-delivery` | two read-only skills, [API reference](/docs/api-reference) |
 | Operator console | `web/` micro-frontend `last_mile_mfe` | read-only screens over the three REST GETs, calls only this context's API |

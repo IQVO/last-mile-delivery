@@ -1,0 +1,20 @@
+{
+  "name": "com.retailnetwork.logistics/last-mile-delivery",
+  "version": "0.1.13",
+  "title": "Last Mile Delivery MCP",
+  "description": "Runs each delivery station: publishes delivery waves (induct cutoff, delivery window, stop capacity) that the promise relies on, plans routes for delivery service partners, and records every delivery attempt.",
+  "websiteUrl": "https://iqvo.github.io/last-mile-delivery/",
+  "repository": {
+    "url": "https://github.com/IQVO/last-mile-delivery",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/last-mile-delivery",
+      "protocolVersions": [
+        "2025-11-25"
+      ]
+    }
+  ]
+}

@@ -2,6 +2,7 @@ package http
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -168,6 +169,26 @@ func (s *Server) handleRecordAttempt(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toAttemptBody(v))
 }
 
+// handleCloseRoute closes an OUT_FOR_DELIVERY route (ADR 0021). It refuses
+// with the shared problems only: validation-failed (reason or closedAt, FINAL),
+// illegal-transition (not out for delivery, or every package attempted,
+// RETRYABLE), not-found and concurrent-update (RETRYABLE).
+func (s *Server) handleCloseRoute(w http.ResponseWriter, r *http.Request) {
+	var req closeRouteRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	v, err := s.CloseRoute.Execute(r.Context(), usecases.CloseRouteCommand{
+		RouteID: route.ID(chi.URLParam(r, "routeId")), ClosedAt: req.ClosedAt, Reason: req.Reason,
+	})
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toRouteBody(v))
+}
+
 func (s *Server) handleContractPartner(w http.ResponseWriter, r *http.Request) {
 	var req contractPartnerRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -183,10 +204,14 @@ func (s *Server) handleContractPartner(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeactivatePartner(w http.ResponseWriter, r *http.Request) {
-	v, err := s.DeactivatePartner.Execute(r.Context(), partner.ID(chi.URLParam(r, "dspId")))
+	v, out, err := s.DeactivatePartner.Deactivate(r.Context(), partner.ID(chi.URLParam(r, "dspId")))
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
+	// A normal outcome (ADR 0022): the released, skipped and untouched routes
+	// are told at INFO, never WARN.
+	slog.InfoContext(r.Context(), "partner deactivated", "dspId", v.DSPID,
+		"releasedRoutes", out.Released, "skippedRoutes", out.Skipped, "untouchedRoutes", out.Untouched)
 	writeJSON(w, http.StatusOK, toPartnerBody(v))
 }
