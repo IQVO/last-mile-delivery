@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -24,8 +25,11 @@ func (r *RouteRepository) Get(ctx context.Context, id route.ID) (*route.Route, e
 	q := queryFor(ctx, r.pool)
 	var s route.Snapshot
 	var rid, waveID, dsp, state string
-	err := q.QueryRow(ctx, `SELECT route_id, wave_id, COALESCE(dsp_id, ''), station_node_id, state, version FROM routes WHERE route_id = $1`, string(id)).
-		Scan(&rid, &waveID, &dsp, &s.StationNodeID, &state, &s.Version)
+	var candidates []string
+	var ttlSeconds int64
+	err := q.QueryRow(ctx, `SELECT route_id, wave_id, COALESCE(dsp_id, ''), station_node_id, state, version, offer_candidates, COALESCE(offer_ttl_seconds, 0)
+		FROM routes WHERE route_id = $1`, string(id)).
+		Scan(&rid, &waveID, &dsp, &s.StationNodeID, &state, &s.Version, &candidates, &ttlSeconds)
 	if err != nil {
 		return nil, missOr(err)
 	}
@@ -34,6 +38,13 @@ func (r *RouteRepository) Get(ctx context.Context, id route.ID) (*route.Route, e
 		return nil, err
 	}
 	if s.Attempts, err = loadAttempts(ctx, q, rid); err != nil {
+		return nil, err
+	}
+	for _, c := range candidates {
+		s.Candidates = append(s.Candidates, partner.ID(c))
+	}
+	s.OfferTTL = time.Duration(ttlSeconds) * time.Second
+	if s.Offers, err = loadOffers(ctx, q, rid); err != nil {
 		return nil, err
 	}
 	return route.Restore(s)
@@ -176,6 +187,9 @@ func (r *RouteRepository) Save(ctx context.Context, rt *route.Route) error {
 		} else if err := updateRoute(ctx, q, s); err != nil {
 			return err
 		}
+		if err := saveOffers(ctx, q, s); err != nil {
+			return err
+		}
 		var stored int
 		if err := q.QueryRow(ctx, `SELECT count(*) FROM route_attempts WHERE route_id = $1`, string(s.ID)).Scan(&stored); err != nil {
 			return fmt.Errorf("count attempts: %w", err)
@@ -215,7 +229,17 @@ func insertRoute(ctx context.Context, q querier, s route.Snapshot) error {
 }
 
 func updateRoute(ctx context.Context, q querier, s route.Snapshot) error {
-	tag, err := q.Exec(ctx, `UPDATE routes SET state = $2, version = $3 WHERE route_id = $1 AND version = $3 - 1`, string(s.ID), string(s.State), s.Version)
+	var candidates []string
+	for _, c := range s.Candidates {
+		candidates = append(candidates, string(c))
+	}
+	var ttlSeconds *int64
+	if s.OfferTTL > 0 {
+		v := int64(s.OfferTTL / time.Second)
+		ttlSeconds = &v
+	}
+	tag, err := q.Exec(ctx, `UPDATE routes SET state = $2, version = $3, dsp_id = $4, offer_candidates = $5, offer_ttl_seconds = $6
+		WHERE route_id = $1 AND version = $3 - 1`, string(s.ID), string(s.State), s.Version, nullable(string(s.DSPID)), candidates, ttlSeconds)
 	if err != nil {
 		return err
 	}

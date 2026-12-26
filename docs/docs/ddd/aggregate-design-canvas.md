@@ -64,6 +64,7 @@ Source: `internal/domain/wave/wave.go` (`move`, `Induct`, `Cancel`).
 stateDiagram-v2
     [*] --> PLANNED: PlanRoute
     [*] --> UNASSIGNED: PlanRoute without dspId (ADR 0025)
+    UNASSIGNED --> PLANNED: AcceptOffer (ADR 0025)
     PLANNED --> OUT_FOR_DELIVERY: StartRoute
     OUT_FOR_DELIVERY --> COMPLETED: every package attempted
     OUT_FOR_DELIVERY --> CLOSED: CloseRoute (ADR 0021)
@@ -98,6 +99,7 @@ The van capacity belongs to another aggregate: `PlanRoute` reads the partner whe
 | `Complete` | `OUT_FOR_DELIVERY` to `COMPLETED` | inside `RecordAttempt` when the last package is attempted | none |
 | `CloseRoute` | `OUT_FOR_DELIVERY` to `CLOSED` (terminal; refused when every package already has an attempt); each package without an attempt gets the internal outcome `NOT_ATTEMPTED` and is re-inducted ([ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)) | REST `POST /routes/{routeId}/closures` | `PackageNotAttempted` per skipped package (plus `PackageInductionDeferred` when no later wave takes it) |
 | `ReleaseRoute` | `PLANNED` to `RELEASED` (terminal; reason `PARTNER_DEACTIVATED`; any other state is `illegal-transition`); the route holds no package any more | DeactivatePartner and the heal pass of `cmd/api` ([ADR 0022](/docs/adr/0022-partner-deactivation-releases-planned-routes)) | `RouteReleased` |
+| `OfferRoute`, `AcceptOffer`, `DeclineOffer` | one `OPEN` offer at a time on an `UNASSIGNED` route; acceptance makes it `PLANNED` ([ADR 0025](/docs/adr/0025-route-offers-and-the-cascade)) | REST `POST /routes/{routeId}/offers`, `.../acceptances`, `.../declines` | `RouteOffered`, `RouteOfferAccepted` (with `RoutePlanned`), `RouteOfferDeclined` |
 
 **Neighbour reaction**: `shipping-and-tracking` turns `PackageOutForDelivery` and `DeliveryAttempted` into scans on its package journey and relays `StopEtaWindowAssigned` per tracking number.
 

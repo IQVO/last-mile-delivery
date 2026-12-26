@@ -153,7 +153,66 @@ func (RouteReleased) Entity() string { return entity }
 // SubjectID returns the routeId.
 func (e RouteReleased) SubjectID() string { return string(e.RouteID) }
 
+// RouteOffered is raised when a route is offered to a partner (ADR 0025).
+type RouteOffered struct {
+	shared.Header
+	RouteID       ID
+	WaveID        wave.ID
+	OfferID       OfferID
+	DSPID         partner.ID
+	StationNodeID string
+	Rank          int
+	StopCount     int
+	ExpiresAt     time.Time
+}
+
+// EventName returns "RouteOffered".
+func (RouteOffered) EventName() string { return "RouteOffered" }
+
+// Entity returns "route".
+func (RouteOffered) Entity() string { return entity }
+
+// SubjectID returns the routeId.
+func (e RouteOffered) SubjectID() string { return string(e.RouteID) }
+
+// RouteOfferAccepted is raised by AcceptOffer, with RoutePlanned.
+type RouteOfferAccepted struct {
+	shared.Header
+	RouteID ID
+	OfferID OfferID
+	DSPID   partner.ID
+}
+
+// EventName returns "RouteOfferAccepted".
+func (RouteOfferAccepted) EventName() string { return "RouteOfferAccepted" }
+
+// Entity returns "route".
+func (RouteOfferAccepted) Entity() string { return entity }
+
+// SubjectID returns the routeId.
+func (e RouteOfferAccepted) SubjectID() string { return string(e.RouteID) }
+
+// RouteOfferDeclined is raised by DeclineOffer.
+type RouteOfferDeclined struct {
+	shared.Header
+	RouteID ID
+	OfferID OfferID
+	DSPID   partner.ID
+}
+
+// EventName returns "RouteOfferDeclined".
+func (RouteOfferDeclined) EventName() string { return "RouteOfferDeclined" }
+
+// Entity returns "route".
+func (RouteOfferDeclined) Entity() string { return entity }
+
+// SubjectID returns the routeId.
+func (e RouteOfferDeclined) SubjectID() string { return string(e.RouteID) }
+
 var (
+	_ shared.Event = RouteOffered{}
+	_ shared.Event = RouteOfferAccepted{}
+	_ shared.Event = RouteOfferDeclined{}
 	_ shared.Event = RouteReleased{}
 	_ shared.Event = PackageNotAttempted{}
 	_ shared.Event = RoutePlanned{}

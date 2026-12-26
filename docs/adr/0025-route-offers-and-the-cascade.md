@@ -3,7 +3,7 @@
 ## Status
 
 Proposed (2026-12-25). Extends ADR 0002 (a route may be planned without a partner) and ADR 0022.
-Delivered in steps; only the first is implemented (see Delivery).
+Delivered in steps; steps 1 and 2 are implemented (see Delivery).
 
 ## Context
 
@@ -33,10 +33,12 @@ and act. This context has no partner scorecard, and its cost declarations are pe
 | Step | Content | State |
 | --- | --- | --- |
 | 1 | `UNASSIGNED` routes; migration 0011 (nullable `dsp_id`, `route_offers`, the two new states) | implemented |
-| 2 | offer, accept, decline | not implemented |
+| 2 | offer, accept, decline; migration 0012 (candidates, TTL, offer order) | implemented |
 | 3 | expiry, `UNCOVERED`, sweep | not implemented |
 
-Until step 3 an `UNASSIGNED` route can only be read. It holds its packages and keeps its wave open
+Until step 3 nothing expires: an unanswered offer past its deadline can be neither accepted nor
+declined (`offer-expired`) and blocks a new cascade. A route whose candidates all declined, or whose
+declined offer had no eligible successor, stays `UNASSIGNED` and may be offered again. It holds its packages and keeps its wave open
 for ever once dispatched: **do not release this context before step 3 is merged.**
 
 ## Consequences

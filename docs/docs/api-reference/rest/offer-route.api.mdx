@@ -1,0 +1,70 @@
+---
+id: offer-route
+title: "Offer an unassigned route to ranked partners (OfferRoute)"
+description: "Starts the offer cascade of an UNASSIGNED route (ADR 0025) and offers it to the first candidate (RouteOffered). One offer is open at a time (409 offers-already-open). Every candidate must be a known (404 not-found), ACTIVE partner of the route's station whose van holds the stops. The wave must be INDUCTION_CLOSED or DISPATCHED and its delivery window not over (409 illegal-transition). Offers carry no amounts."
+sidebar_label: "Offer an unassigned route to ranked partners (OfferRoute)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/last-mile-delivery-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Offer an unassigned route to ranked partners (OfferRoute)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/routes/{routeId}/offers"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Starts the offer cascade of an UNASSIGNED route (ADR 0025) and offers it to the first candidate (RouteOffered). One offer is open at a time (409 offers-already-open). Every candidate must be a known (404 not-found), ACTIVE partner of the route's station whose van holds the stops. The wave must be INDUCTION_CLOSED or DISPATCHED and its delivery window not over (409 illegal-transition). Offers carry no amounts.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./offer-route.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./offer-route.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./offer-route.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

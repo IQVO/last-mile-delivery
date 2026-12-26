@@ -118,7 +118,7 @@ refusal that commits state must be declared `OUTCOME` in the PR that adds it.
 
 ## Class table
 
-The table is held equal to the catalogue by test (31 rows: the 21 catalogue
+The table is held equal to the catalogue by test (34 rows: the 24 catalogue
 entries plus the 10 problems written outside the catalogue slice).
 "Request fields" means the answer is computed from the request alone before any
 state is read. Rows marked JUDGEMENT are explained after the table.
@@ -145,6 +145,9 @@ state is read. Rows marked JUDGEMENT are explained after the table.
 | `route-incomplete` | 409 | RETRYABLE | JUDGEMENT 6. `route.go:236`: a state not reached yet; not reachable on a keyed route (`routes.go:224` completes only when every package has an attempt). |
 | `wave-full` | 409 | RETRYABLE | JUDGEMENT 6. `wave_induct.go:34-35`; not reachable on a keyed route (`induct.go:65` skips a full wave). |
 | `illegal-transition` | 409 | RETRYABLE | The aggregate state is not the one the command needs (`wave.go:245-248`, `route_start.go:19-20`, `partner.go:92-96`, `wave_declarations.go:22-23`, `history.go:131-132`): the state it waits for may be reached by another request or event. A slug that mixes terminal and not-yet-reached states. |
+| `offer-not-open` | 409 | FINAL | `route_offer.go` `answerable`: an answered offer never opens again (ADR 0025). |
+| `offer-expired` | 409 | FINAL | `route_offer.go` `answerable`: the deadline of an offer never moves (ADR 0025). |
+| `offers-already-open` | 409 | RETRYABLE | `route_offer.go` `StartCascade`: the open offer may be declined (ADR 0025). |
 | `concurrent-update` | 409 | RETRYABLE | `ports.ErrConcurrentUpdate`: an optimistic-lock loss (`postgres/waves.go:154,164` and the other repositories); `transact` retries once in the unit of work (`writer.go:97`) and reports the second loss. |
 | `idempotency-key-required` | 400 | FINAL | Request header, answered before the store (`idempotency.go:77`), never reaches it. |
 | `idempotency-key-invalid` | 400 | FINAL | Request header, answered before the store (`idempotency.go:79`). |

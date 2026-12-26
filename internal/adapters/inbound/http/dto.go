@@ -57,6 +57,21 @@ func (o *optionalID) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &o.value)
 }
 
+type offerRouteRequest struct {
+	RankedDSPIDs []string `json:"rankedDspIds"`
+	// A pointer tells a missing TTL (the default) from a sent one.
+	OfferTTLSeconds *int `json:"offerTtlSeconds"`
+}
+
+type offerBody struct {
+	OfferID   string    `json:"offerId"`
+	DSPID     string    `json:"dspId"`
+	Rank      int       `json:"rank"`
+	State     string    `json:"state"`
+	OfferedAt time.Time `json:"offeredAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
 type recordAttemptRequest struct {
 	TrackingNumber string    `json:"trackingNumber"`
 	Outcome        string    `json:"outcome"`
@@ -121,6 +136,7 @@ type routeBody struct {
 	StopCount     int           `json:"stopCount"`
 	Stops         []stopBody    `json:"stops"`
 	Attempts      []attemptBody `json:"attempts"`
+	Offers        []offerBody   `json:"offers,omitempty"` // absent on a route never offered
 }
 
 type partnerBody struct {
@@ -153,6 +169,9 @@ func toRouteBody(r views.Route) routeBody {
 	}
 	for _, a := range r.Attempts {
 		b.Attempts = append(b.Attempts, toAttemptBody(a))
+	}
+	for _, o := range r.Offers {
+		b.Offers = append(b.Offers, offerBody{OfferID: o.OfferID, DSPID: o.DSPID, Rank: o.Rank, State: o.State, OfferedAt: o.OfferedAt.UTC(), ExpiresAt: o.ExpiresAt.UTC()})
 	}
 	return b
 }

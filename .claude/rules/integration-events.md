@@ -7,7 +7,7 @@ paths:
 
 # Cross-service integration events (Kafka)
 
-last-mile-delivery PUBLISHES fifteen events: fourteen to
+last-mile-delivery PUBLISHES eighteen events: seventeen to
 `retailnetwork.last-mile-delivery.events` and `RoutePlanned` ONLY to
 `retailnetwork.last-mile-delivery.analytics`; it CONSUMES four (ADR 0003). Never
 produce or consume a `warehouse.*` topic.
@@ -63,6 +63,9 @@ structured content mode. This is a hard rule, not a preference:
 | `com.retailnetwork.logistics.last-mile-delivery.route.PackagePickupOut` | events | routeId |
 | `com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted` | events | routeId |
 | `com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned` | events | routeId |
+| `com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered` | events | routeId |
+| `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted` | events | routeId |
+| `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined` | events | routeId |
 | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | events | trackingNumber |
 | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | events | trackingNumber |
 

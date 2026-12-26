@@ -43,7 +43,8 @@ func newApp(t *testing.T) *app {
 		CancelWave: usecases.NewCancelWave(deps), DeclareWaveCost: usecases.NewDeclareWaveCost(deps), DeclareWaveEmission: usecases.NewDeclareWaveEmission(deps), ListWaves: usecases.NewListWaves(deps), GetWaveStops: usecases.NewGetWaveStops(deps),
 		PlanRoute: usecases.NewPlanRoute(deps), StartRoute: usecases.NewStartRoute(deps), RecordAttempt: usecases.NewRecordAttempt(deps),
 		CloseRoute: usecases.NewCloseRoute(deps),
-		GetRoute:   usecases.NewGetRoute(deps), ContractPartner: usecases.NewContractPartner(deps), DeactivatePartner: usecases.NewDeactivatePartner(deps),
+		OfferRoute: usecases.NewOfferRoute(deps), AcceptOffer: usecases.NewAcceptOffer(deps), DeclineOffer: usecases.NewDeclineOffer(deps),
+		GetRoute: usecases.NewGetRoute(deps), ContractPartner: usecases.NewContractPartner(deps), DeactivatePartner: usecases.NewDeactivatePartner(deps),
 		Idempotency: handler.RequireIdempotencyKey(idem),
 	}, nil, "")
 	if err := deps.Stations.Save(context.Background(), views.Station{NodeID: "node-ds-01", NodeType: views.DeliveryStation, RegionID: "region-se"}); err != nil {

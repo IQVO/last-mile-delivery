@@ -196,6 +196,7 @@ type IDGenerator interface {
 	NewWaveID() wave.ID
 	NewRouteID() route.ID
 	NewPartnerID() partner.ID
+	NewOfferID() route.OfferID
 }
 
 // AttemptMetrics records the business outcome of every delivery attempt a
