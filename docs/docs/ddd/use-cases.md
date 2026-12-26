@@ -23,6 +23,9 @@ Source: `internal/application/usecases/{waves,routes,partners,induct,consumers,q
 | `StartRoute` | `Route` (reads wave) | DSP driver app | REST `POST /routes/{routeId}/starts` |
 | `RecordAttempt` | `Route` + `PackageAttemptHistory` (+ wave, completion) | DSP driver app | REST `POST /routes/{routeId}/attempts` |
 | `CloseRoute` | `Route` (to `CLOSED`) + `PackageAttemptHistory` (re-induction, + wave, completion) | DSP driver app | REST `POST /routes/{routeId}/closures` ([ADR 0021](/docs/adr/0021-close-route-with-packages-unattempted)) |
+| `OfferRoute` | `Route` | planner | REST `POST /routes/{routeId}/offers` ([ADR 0025](/docs/adr/0025-route-offers-and-the-cascade)) |
+| `AcceptOffer` | `Route` | DSP | REST `POST /routes/{routeId}/offers/{offerId}/acceptances` ([ADR 0025](/docs/adr/0025-route-offers-and-the-cascade)) |
+| `DeclineOffer` | `Route` | DSP | REST `POST /routes/{routeId}/offers/{offerId}/declines` ([ADR 0025](/docs/adr/0025-route-offers-and-the-cascade)) |
 | `ContractPartner` | `DeliveryServicePartner` | station planner | REST `POST /partners` |
 | `DeactivatePartner` | `DeliveryServicePartner` + `Route` (PLANNED to `RELEASED`, + re-induction, wave completion; [ADR 0022](/docs/adr/0022-partner-deactivation-releases-planned-routes)) | station planner | REST `POST /partners/{dspId}/deactivations` |
 | `InductOnArrival` (policy) | `PackageAttemptHistory`, `DeliveryWave` | `LoadArrived` | Kafka consumer `linehaul` |

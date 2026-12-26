@@ -12,6 +12,7 @@ import (
 // down refuses while such a route is stored and otherwise restores dsp_id.
 func TestMigrationsAllowAnUnassignedRoute(t *testing.T) {
 	r := newReleasedMigration(t)
+	must(t, r.m.Migrate(11))
 	insertNoPartner := func(id, state string) error {
 		_, err := r.pool.Exec(context.Background(), `INSERT INTO routes (route_id, wave_id, station_node_id, state, version) VALUES ($1, 'wave-u', 'node-ds-01', $2, 1)`, id, state)
 		return err

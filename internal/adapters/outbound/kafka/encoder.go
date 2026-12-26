@@ -111,6 +111,25 @@ type routeReleasedData struct {
 	ReleasedAt      string   `json:"releasedAt"`
 }
 
+type routeOfferedData struct {
+	RouteID       string `json:"routeId"`
+	WaveID        string `json:"waveId"`
+	OfferID       string `json:"offerId"`
+	DSPID         string `json:"dspId"`
+	StationNodeID string `json:"stationNodeId"`
+	Rank          int    `json:"rank"`
+	StopCount     int    `json:"stopCount"`
+	ExpiresAt     string `json:"expiresAt"`
+}
+
+// offerAnsweredData is the payload of RouteOfferAccepted and RouteOfferDeclined.
+type offerAnsweredData struct {
+	RouteID string `json:"routeId"`
+	OfferID string `json:"offerId"`
+	DSPID   string `json:"dspId"`
+	At      string `json:"at"`
+}
+
 type notAttemptedData struct {
 	RouteID        string `json:"routeId"`
 	WaveID         string `json:"waveId"`
@@ -200,6 +219,9 @@ func payloadFor(ev shared.Event) (any, string, error) {
 	if data, stream, ok := routePayload(ev); ok {
 		return data, stream, nil
 	}
+	if data, ok := offerPayload(ev); ok {
+		return data, cloudevents.StreamEvents, nil
+	}
 	events := cloudevents.StreamEvents
 	switch e := ev.(type) {
 	case wave.DeliveryWaveScheduled:
@@ -255,4 +277,20 @@ func routePayload(ev shared.Event) (data any, stream string, ok bool) {
 		}, events, true
 	}
 	return nil, "", false
+}
+
+// offerPayload maps an offer event of a route (ADR 0025); ok is false otherwise.
+func offerPayload(ev shared.Event) (any, bool) {
+	switch e := ev.(type) {
+	case route.RouteOffered:
+		return routeOfferedData{
+			RouteID: string(e.RouteID), WaveID: string(e.WaveID), OfferID: string(e.OfferID), DSPID: string(e.DSPID),
+			StationNodeID: e.StationNodeID, Rank: e.Rank, StopCount: e.StopCount, ExpiresAt: ts(e.ExpiresAt),
+		}, true
+	case route.RouteOfferAccepted:
+		return offerAnsweredData{RouteID: string(e.RouteID), OfferID: string(e.OfferID), DSPID: string(e.DSPID), At: ts(e.At)}, true
+	case route.RouteOfferDeclined:
+		return offerAnsweredData{RouteID: string(e.RouteID), OfferID: string(e.OfferID), DSPID: string(e.DSPID), At: ts(e.At)}, true
+	}
+	return nil, false
 }

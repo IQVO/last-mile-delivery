@@ -98,6 +98,24 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/offer-route",
+          label: "Offer an unassigned route to ranked partners (OfferRoute)",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/accept-route-offer",
+          label: "Accept the open offer of a route (AcceptOffer)",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/decline-route-offer",
+          label: "Decline the open offer of a route (DeclineOffer)",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/close-route",
           label: "Close a route with packages unattempted (CloseRoute)",
           className: "api-method post",

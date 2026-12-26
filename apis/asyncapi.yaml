@@ -51,7 +51,8 @@ info:
     StopEtaWindowAssigned (ADR 0013), PackageReturnInitiated (events topic) and
     RoutePlanned (analytics topic)
     into a separate analytical database; it acknowledges DeliveryPointFlagged,
-    PackageInductionDeferred, PackageNotAttempted and RouteReleased without projecting them. It dedupes on the CloudEvents `id` in
+    PackageInductionDeferred, PackageNotAttempted, RouteReleased, RouteOffered,
+    RouteOfferAccepted and RouteOfferDeclined without projecting them. It dedupes on the CloudEvents `id` in
     the same transaction as the projection, dead-letters only deterministic
     poison to `retailnetwork.last-mile-delivery.analytics.dlq` and retries
     transient failures without a bound. It reads no sibling's topic.
@@ -125,6 +126,12 @@ channels:
         $ref: "#/components/messages/PackageNotAttempted"
       RouteReleased:
         $ref: "#/components/messages/RouteReleased"
+      RouteOffered:
+        $ref: "#/components/messages/RouteOffered"
+      RouteOfferAccepted:
+        $ref: "#/components/messages/RouteOfferAccepted"
+      RouteOfferDeclined:
+        $ref: "#/components/messages/RouteOfferDeclined"
       PackageInductionDeferred:
         $ref: "#/components/messages/PackageInductionDeferred"
       PackageReturnInitiated:
@@ -172,7 +179,7 @@ operations:
   publishLastMileEvents:
     action: send
     title: Publish last-mile-delivery integration events
-    summary: Publish the fourteen integration events through the transactional outbox.
+    summary: Publish the seventeen integration events through the transactional outbox.
     description: |
       The service sends the events of its four event-raising aggregates
       (DeliveryWave, Route, PackageAttemptHistory, DeliveryPointProfile) to
@@ -201,6 +208,9 @@ operations:
       - $ref: "#/channels/lastMileEvents/messages/StopEtaWindowAssigned"
       - $ref: "#/channels/lastMileEvents/messages/PackageNotAttempted"
       - $ref: "#/channels/lastMileEvents/messages/RouteReleased"
+      - $ref: "#/channels/lastMileEvents/messages/RouteOffered"
+      - $ref: "#/channels/lastMileEvents/messages/RouteOfferAccepted"
+      - $ref: "#/channels/lastMileEvents/messages/RouteOfferDeclined"
       - $ref: "#/channels/lastMileEvents/messages/PackageInductionDeferred"
       - $ref: "#/channels/lastMileEvents/messages/PackageReturnInitiated"
       - $ref: "#/channels/lastMileEvents/messages/DeliveryPointFlagged"
@@ -228,7 +238,7 @@ operations:
       cmd/lm-projector in the consumer group ANALYTICS_CONSUMER_GROUP (default
       last-mile-delivery-analytics), one reader over this topic and the analytics
       topic. Dispatches on the full `type`; PackageInductionDeferred,
-      DeliveryPointFlagged, PackageNotAttempted and RouteReleased are acknowledged without projection; any other type or a non-CloudEvents message is skipped
+      DeliveryPointFlagged, PackageNotAttempted, RouteReleased, RouteOffered, RouteOfferAccepted and RouteOfferDeclined are acknowledged without projection; any other type or a non-CloudEvents message is skipped
       with a sampled warning; poison goes to
       retailnetwork.last-mile-delivery.analytics.dlq.
     tags:
@@ -581,6 +591,103 @@ components:
               outcome: FAILED
               failureReason: "recipient absent"
               at: "2026-10-24T14:19:30Z"
+
+    RouteOffered:
+      name: RouteOffered
+      title: Route offered
+      summary: A route without a partner was offered to one candidate.
+      x-no-consumer-reason: "No consumer yet - the fact is new. An assigned route is told to existing readers by RoutePlanned; a partner-facing or dispatch-planning reader may later declare this type."
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered`; subject = the routeId, key = the routeId. Raised by POST /routes/{routeId}/offers and by a decline that moves to the next candidate (ADR 0025). The offer can be accepted until expiresAt. It carries no amount. The analytics projector acknowledges this type without projecting it."
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      tags:
+        - name: route
+      payload:
+        $ref: "#/components/schemas/RouteOfferedEvent"
+      examples:
+        - name: routeOffered
+          summary: A route without a partner was offered to one candidate.
+          payload:
+            specversion: "1.0"
+            id: "8d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f51"
+            source: "/retailnetwork/last-mile-delivery"
+            type: "com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered"
+            subject: "route-81c2"
+            time: "2026-10-24T07:05:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:last-mile-delivery:events:RouteOffered:v1"
+            data:
+              routeId: "route-81c2"
+              waveId: "wave-3b9f"
+              offerId: "offer-1f0a"
+              dspId: "dsp-77a0"
+              stationNodeId: "node-ds-01"
+              rank: 1
+              stopCount: 32
+              expiresAt: "2026-10-24T07:20:00Z"
+
+    RouteOfferAccepted:
+      name: RouteOfferAccepted
+      title: Route offer accepted
+      summary: The offered partner accepted the route.
+      x-no-consumer-reason: "No consumer yet - the fact is new. An assigned route is told to existing readers by RoutePlanned; a partner-facing or dispatch-planning reader may later declare this type."
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted`; subject = the routeId, key = the routeId. Raised by POST /routes/{routeId}/offers/{offerId}/acceptances, with RoutePlanned (ADR 0025). It carries no amount. The analytics projector acknowledges this type without projecting it."
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      tags:
+        - name: route
+      payload:
+        $ref: "#/components/schemas/RouteOfferAcceptedEvent"
+      examples:
+        - name: routeOfferAccepted
+          summary: The offered partner accepted the route.
+          payload:
+            specversion: "1.0"
+            id: "8d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f52"
+            source: "/retailnetwork/last-mile-delivery"
+            type: "com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted"
+            subject: "route-81c2"
+            time: "2026-10-24T07:05:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:last-mile-delivery:events:RouteOfferAccepted:v1"
+            data:
+              routeId: "route-81c2"
+              offerId: "offer-1f0a"
+              dspId: "dsp-77a0"
+              at: "2026-10-24T07:05:00Z"
+
+    RouteOfferDeclined:
+      name: RouteOfferDeclined
+      title: Route offer declined
+      summary: The offered partner declined the route.
+      x-no-consumer-reason: "No consumer yet - the fact is new. An assigned route is told to existing readers by RoutePlanned; a partner-facing or dispatch-planning reader may later declare this type."
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined`; subject = the routeId, key = the routeId. Raised by POST /routes/{routeId}/offers/{offerId}/declines (ADR 0025). It carries no amount. The analytics projector acknowledges this type without projecting it."
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      tags:
+        - name: route
+      payload:
+        $ref: "#/components/schemas/RouteOfferDeclinedEvent"
+      examples:
+        - name: routeOfferDeclined
+          summary: The offered partner declined the route.
+          payload:
+            specversion: "1.0"
+            id: "8d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f53"
+            source: "/retailnetwork/last-mile-delivery"
+            type: "com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined"
+            subject: "route-81c2"
+            time: "2026-10-24T07:05:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:last-mile-delivery:events:RouteOfferDeclined:v1"
+            data:
+              routeId: "route-81c2"
+              offerId: "offer-1f0a"
+              dspId: "dsp-77a0"
+              at: "2026-10-24T07:05:00Z"
 
     RouteReleased:
       name: RouteReleased
@@ -1030,6 +1137,52 @@ components:
                 outcomeDetail: { type: string, enum: [NOT_HOME, ACCESS_PROBLEM, OTHER, SAFE_PLACE_USED], description: "Optional category reported by the driver client; omitted when not reported. FAILED carries NOT_HOME, ACCESS_PROBLEM or OTHER; DELIVERED carries SAFE_PLACE_USED." }
                 failureReason: { type: string, description: Present only when outcome is FAILED. }
                 at: { type: string, format: date-time, description: The instant of the attempt as reported by the driver app. }
+
+    RouteOfferedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [routeId, waveId, offerId, dspId, stationNodeId, rank, stopCount, expiresAt]
+              properties:
+                routeId: { type: string }
+                waveId: { type: string }
+                offerId: { type: string }
+                dspId: { type: string }
+                stationNodeId: { type: string }
+                rank: { type: integer, minimum: 1 }
+                stopCount: { type: integer, minimum: 1 }
+                expiresAt: { type: string, format: date-time }
+
+    RouteOfferAcceptedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [routeId, offerId, dspId, at]
+              properties:
+                routeId: { type: string }
+                offerId: { type: string }
+                dspId: { type: string }
+                at: { type: string, format: date-time }
+
+    RouteOfferDeclinedEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [routeId, offerId, dspId, at]
+              properties:
+                routeId: { type: string }
+                offerId: { type: string }
+                dspId: { type: string }
+                at: { type: string, format: date-time }
 
     RouteReleasedEvent:
       allOf:

@@ -21,6 +21,9 @@ Route -> use case, kept in sync with `apis/openapi.yaml` (registered in
 - `GET /routes/{routeId}` -> `GetRoute`
 - `POST /routes/{routeId}/starts` -> `StartRoute`
 - `POST /routes/{routeId}/attempts` -> `RecordAttempt` (201)
+- `POST /routes/{routeId}/offers` -> `OfferRoute` (201, keyed)
+- `POST /routes/{routeId}/offers/{offerId}/acceptances` -> `AcceptOffer` (keyed)
+- `POST /routes/{routeId}/offers/{offerId}/declines` -> `DeclineOffer` (keyed)
 - `POST /partners` -> `ContractPartner` (201)
 - `POST /partners/{dspId}/deactivations` -> `DeactivatePartner`
 - `GET /healthz` (liveness), `GET /readyz` (readiness): not business operations.

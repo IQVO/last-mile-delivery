@@ -72,6 +72,7 @@ func buildServer(ad adapters, readiness *inboundhttp.Readiness) *inboundhttp.Ser
 	return &inboundhttp.Server{
 		ScheduleWave: usecases.NewScheduleWave(d), CloseInduction: usecases.NewCloseInduction(d), DispatchWave: usecases.NewDispatchWave(d),
 		CancelWave: usecases.NewCancelWave(d), DeclareWaveCost: usecases.NewDeclareWaveCost(d), DeclareWaveEmission: usecases.NewDeclareWaveEmission(d), ListWaves: usecases.NewListWaves(d), GetWaveStops: usecases.NewGetWaveStops(d),
+		OfferRoute: usecases.NewOfferRoute(d), AcceptOffer: usecases.NewAcceptOffer(d), DeclineOffer: usecases.NewDeclineOffer(d),
 		PlanRoute: usecases.NewPlanRoute(d), StartRoute: usecases.NewStartRoute(d), RecordAttempt: usecases.NewRecordAttempt(d),
 		CloseRoute: usecases.NewCloseRoute(d),
 		GetRoute:   usecases.NewGetRoute(d), ContractPartner: usecases.NewContractPartner(d), DeactivatePartner: usecases.NewDeactivatePartner(d),

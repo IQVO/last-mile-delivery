@@ -61,6 +61,9 @@ type: com.retailnetwork.logistics.last-mile-delivery.route.DeliveryAttempted str
 type: com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.PackageNotAttempted stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.RouteReleased stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged stream: events
@@ -80,6 +83,9 @@ type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.Delive
 | `StopEtaWindowAssigned` | `routeId` | StartRoute is saved, one per stop, after every `PackageOutForDelivery` (ADR 0013) | `{routeId, stopNo, stopKey, trackingNumbers, etaStart, etaEnd}` |
 | `PackageNotAttempted` | `routeId` | CloseRoute is saved, one per package without an attempt (ADR 0021) | `{routeId, waveId, trackingNumber, stationNodeId, closedAt, reason}` |
 | `RouteReleased` | `routeId` | a PLANNED route of a deactivated partner is released (ADR 0022) | `{routeId, waveId, dspId, stationNodeId, trackingNumbers, reason, releasedAt}` |
+| `RouteOffered` | `routeId` | an offer is opened: OfferRoute, or a decline that moves on (ADR 0025) | `{routeId, waveId, offerId, dspId, stationNodeId, rank, stopCount, expiresAt}` |
+| `RouteOfferAccepted` | `routeId` | AcceptOffer is saved, with `RoutePlanned` (ADR 0025) | `{routeId, offerId, dspId, at}` |
+| `RouteOfferDeclined` | `routeId` | DeclineOffer is saved (ADR 0025) | `{routeId, offerId, dspId, at}` |
 | `PackageInductionDeferred` | `trackingNumber` | no wave accepts a package that is at the station | `{trackingNumber, assignmentId?}` |
 | `PackageReturnInitiated` | `trackingNumber` | the third failed attempt of a package | `{trackingNumber}` |
 | `DeliveryPointFlagged` | `stopKey` | RecordAttempt leaves a delivery point with two open counted failures and packages not told yet (ADR 0014) | `{stopKey, reason, failures, trackingNumbers, flaggedAt}` |
@@ -107,3 +113,7 @@ Payload rules:
 ## Addendum 2026-11-13: current state
 
 The count in "Published types" was stale; it is current again (ADR 0022). The catalogue above lists fifteen types: fourteen go to `retailnetwork.last-mile-delivery.events` (`stream: events`) and `RoutePlanned` goes to `retailnetwork.last-mile-delivery.analytics` (`stream: analytics`). `apis/asyncapi.yaml` declares the same fifteen messages, and `TestEventCatalogueMatchesContract` checks that every declared type is listed in this ADR.
+
+## Addendum 2026-12-26: route offers (ADR 0025)
+
+Three offer types were added: the catalogue lists eighteen types, seventeen on the events topic and `RoutePlanned` on the analytics topic.

@@ -50,6 +50,11 @@ func acknowledgedTypes() map[string]bool {
 		// A released route (ADR 0022) never left the station: no report
 		// counts it.
 		cloudevents.Type(entityRoute, "RouteReleased"): true,
+		// Offers (ADR 0025): the accepted one also raises RoutePlanned,
+		// which is what the reports count.
+		cloudevents.Type(entityRoute, "RouteOffered"):       true,
+		cloudevents.Type(entityRoute, "RouteOfferAccepted"): true,
+		cloudevents.Type(entityRoute, "RouteOfferDeclined"): true,
 	}
 }
 

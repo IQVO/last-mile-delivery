@@ -31,6 +31,9 @@ func (IDs) NewRouteID() route.ID { return route.ID("route-" + uuid.NewString()) 
 // NewPartnerID returns a new partner id.
 func (IDs) NewPartnerID() partner.ID { return partner.ID("dsp-" + uuid.NewString()) }
 
+// NewOfferID returns a new offer id.
+func (IDs) NewOfferID() route.OfferID { return route.OfferID("offer-" + uuid.NewString()) }
+
 var (
 	_ ports.Clock       = Clock{}
 	_ ports.IDGenerator = IDs{}

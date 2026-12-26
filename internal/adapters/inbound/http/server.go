@@ -28,6 +28,9 @@ type Server struct {
 	StartRoute          *usecases.StartRoute
 	RecordAttempt       *usecases.RecordAttempt
 	CloseRoute          *usecases.CloseRoute
+	OfferRoute          *usecases.OfferRoute
+	AcceptOffer         *usecases.AcceptOffer
+	DeclineOffer        *usecases.DeclineOffer
 	GetRoute            *usecases.GetRoute
 	ContractPartner     *usecases.ContractPartner
 	DeactivatePartner   *usecases.DeactivatePartner
@@ -86,6 +89,9 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 		r.Post("/routes/{routeId}/starts", s.handleStartRoute)
 		r.Post("/routes/{routeId}/attempts", s.handleRecordAttempt)
 		r.Post("/routes/{routeId}/closures", s.handleCloseRoute)
+		r.Post("/routes/{routeId}/offers", s.handleOfferRoute)
+		r.Post("/routes/{routeId}/offers/{offerId}/acceptances", s.handleAcceptOffer)
+		r.Post("/routes/{routeId}/offers/{offerId}/declines", s.handleDeclineOffer)
 		r.Post("/partners", s.handleContractPartner)
 		r.Post("/partners/{dspId}/deactivations", s.handleDeactivatePartner)
 	})

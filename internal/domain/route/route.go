@@ -7,7 +7,8 @@
 // packages without an attempt are marked NOT_ATTEMPTED) and PLANNED -> RELEASED
 // (ReleaseRoute, ADR 0022: the partner was deactivated before the van left). A
 // route planned without a partner is UNASSIGNED (ADR 0025): it has no dspId,
-// holds its packages and cannot start. RecordAttempt keeps OUT_FOR_DELIVERY. Invariants: stops <= the
+// holds its packages and cannot start. Such a route is offered to ranked
+// partners one at a time (route_offer.go); acceptance makes it PLANNED. RecordAttempt keeps OUT_FOR_DELIVERY. Invariants: stops <= the
 // partner's van capacity (ErrRouteOverCapacity); an attempt is recorded only on an
 // OUT_FOR_DELIVERY route (ErrRouteNotStarted); a package is delivered at most once
 // (ErrAlreadyDelivered). Gap Register G34 adds: a route holds only packages
@@ -138,6 +139,10 @@ type Route struct {
 	stops    []Stop
 	attempts []Attempt
 	version  int64
+	// The offer cascade of a route planned without a partner (ADR 0025).
+	candidates []partner.ID
+	offerTTL   time.Duration
+	offers     []Offer
 }
 
 // Snapshot is the persisted form of a route. Restore validates it.
@@ -150,6 +155,9 @@ type Snapshot struct {
 	Stops         []Stop
 	Attempts      []Attempt
 	Version       int64
+	Candidates    []partner.ID
+	OfferTTL      time.Duration
+	Offers        []Offer
 }
 
 // Planning is what Plan reads of the other aggregates and of the station: the
@@ -303,5 +311,6 @@ func (r *Route) Snapshot() Snapshot {
 	return Snapshot{
 		ID: r.id, WaveID: r.waveID, DSPID: r.dspID, StationNodeID: r.station, State: r.state, Stops: r.Stops(),
 		Attempts: r.Attempts(), Version: r.version,
+		Candidates: slices.Clone(r.candidates), OfferTTL: r.offerTTL, Offers: r.Offers(),
 	}
 }

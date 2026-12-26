@@ -42,6 +42,9 @@ var (
 	validationFailed       = problem{http.StatusUnprocessableEntity, "validation-failed", "Validation failed", replayFinal}
 )
 
+// resourceMissing is the not-found problem of the port and of the domain.
+var resourceMissing = problem{http.StatusNotFound, "not-found", "Resource not found", replayRetryable}
+
 // problemCatalogue maps a domain or application error to its problem. The
 // first match wins, so the specific errors come before the shared ones. Each
 // problem declares its replay class (the fourth field).
@@ -63,13 +66,17 @@ var problemCatalogue = []struct {
 	{route.ErrStopKeyMismatch, problem{http.StatusConflict, "stop-key-mismatch", "The packages of one stop must share one stop key", replayRetryable}},
 	{route.ErrPartnerInactive, problem{http.StatusConflict, "partner-inactive", "The partner is inactive", replayRetryable}},
 	{route.ErrPartnerStationMismatch, problem{http.StatusConflict, "partner-station-mismatch", "The partner belongs to another station", replayRetryable}},
+	{route.ErrOfferNotOpen, problem{http.StatusConflict, "offer-not-open", "The offer was already answered", replayFinal}},
+	{route.ErrOfferExpired, problem{http.StatusConflict, "offer-expired", "The offer has expired", replayFinal}},
+	{route.ErrOffersAlreadyOpen, problem{http.StatusConflict, "offers-already-open", "An offer of the route is already open", replayRetryable}},
 	{route.ErrRouteIncomplete, problem{http.StatusConflict, "route-incomplete", "The route still has packages without an attempt", replayRetryable}},
 	{wave.ErrWaveFull, problem{http.StatusConflict, "wave-full", "The wave has no stop capacity left", replayRetryable}},
 	{wave.ErrInductionClosed, problem{http.StatusConflict, "induction-closed", "Induction of the wave is closed", replayFinal}},
 	{wave.ErrAlreadyInducted, problem{http.StatusConflict, "already-inducted", "The package is already inducted in the wave", replayFinal}},
 	{shared.ErrIllegalTransition, problem{http.StatusConflict, "illegal-transition", "The state change is not allowed from the current state", replayRetryable}},
 	{ports.ErrConcurrentUpdate, problem{http.StatusConflict, "concurrent-update", "The resource was modified by another request; re-fetch it and retry", replayRetryable}},
-	{ports.ErrNotFound, problem{http.StatusNotFound, "not-found", "Resource not found", replayRetryable}},
+	{ports.ErrNotFound, resourceMissing},
+	{route.ErrOfferNotFound, resourceMissing},
 	{shared.ErrValidation, validationFailed},
 }
 

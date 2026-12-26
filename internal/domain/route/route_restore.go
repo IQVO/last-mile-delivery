@@ -3,6 +3,7 @@ package route
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
 )
@@ -15,6 +16,7 @@ func Restore(s Snapshot) (*Route, error) {
 	return &Route{
 		id: s.ID, waveID: s.WaveID, dspID: s.DSPID, station: s.StationNodeID, state: s.State, stops: cloneStops(s.Stops),
 		attempts: normaliseAttempts(s.Attempts), version: s.Version,
+		candidates: slices.Clone(s.Candidates), offerTTL: s.OfferTTL, offers: normaliseOffers(s.Offers),
 	}, nil
 }
 
@@ -37,6 +39,9 @@ func checkSnapshot(s Snapshot) error {
 		return errors.New("a version of at least 1 and a route state are required")
 	}
 	if err := checkSnapshotPartner(s); err != nil {
+		return err
+	}
+	if err := checkSnapshotOffers(s); err != nil {
 		return err
 	}
 	if err := checkStops(s.Stops); err != nil {

@@ -508,6 +508,125 @@ paths:
           $ref: '#/components/responses/Unprocessable'
         '500':
           $ref: '#/components/responses/InternalError'
+  /routes/{routeId}/offers:
+    post:
+      tags: [Routes]
+      operationId: offerRoute
+      summary: Offer an unassigned route to ranked partners (OfferRoute)
+      description: >-
+        Starts the offer cascade of an UNASSIGNED route (ADR 0025) and offers it
+        to the first candidate (RouteOffered). One offer is open at a time (409
+        offers-already-open). Every candidate must be a known (404 not-found),
+        ACTIVE partner of the route's station whose van holds the stops. The
+        wave must be INDUCTION_CLOSED or DISPATCHED and its delivery window not
+        over (409 illegal-transition). Offers carry no amounts.
+      parameters:
+        - $ref: '#/components/parameters/RouteId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferRouteRequest'
+      responses:
+        '201':
+          description: Route offered.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Route'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /routes/{routeId}/offers/{offerId}/acceptances:
+    post:
+      tags: [Routes]
+      operationId: acceptRouteOffer
+      summary: Accept the open offer of a route (AcceptOffer)
+      description: >-
+        UNASSIGNED to PLANNED with the offered partner; publishes
+        RouteOfferAccepted and RoutePlanned. The offer must be OPEN (409
+        offer-not-open) and not past expiresAt (409 offer-expired); the partner
+        must still be ACTIVE (409 partner-inactive). The service has no
+        authentication: whoever holds the offer id can answer it.
+      parameters:
+        - $ref: '#/components/parameters/RouteId'
+        - name: offerId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Offer accepted; the route is PLANNED.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Route'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /routes/{routeId}/offers/{offerId}/declines:
+    post:
+      tags: [Routes]
+      operationId: declineRouteOffer
+      summary: Decline the open offer of a route (DeclineOffer)
+      description: >-
+        Publishes RouteOfferDeclined and offers the route to the next candidate
+        that can still run it (RouteOffered). With none left, or after the
+        wave's delivery window, the route stays UNASSIGNED with no open offer
+        and may be offered again. The offer must be OPEN (409 offer-not-open)
+        and not past expiresAt (409 offer-expired).
+      parameters:
+        - $ref: '#/components/parameters/RouteId'
+        - name: offerId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Offer declined.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Route'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /routes/{routeId}/closures:
     post:
       tags: [Routes]
@@ -801,7 +920,8 @@ components:
         stored (and replayed) only when it is final for the request:
         `validation-failed`, `invalid-wave-times`, `invalid-van-capacity`,
         `already-delivered`, `attempt-already-recorded`,
-        `package-already-routed`, `induction-closed` and `already-inducted`.
+        `package-already-routed`, `offer-not-open`, `offer-expired`,
+        `induction-closed` and `already-inducted`.
         A refusal that depends on state that can change is NOT stored: its key
         is released, a retry with the same key and request executes again (it
         can succeed once the state allows), and a different request under the
@@ -810,7 +930,7 @@ components:
         `unknown-station`, `package-not-on-route`, `package-not-inducted`,
         `stop-key-mismatch`, `route-over-capacity`, `partner-inactive`,
         `partner-station-mismatch`, `route-not-started`, `route-incomplete`,
-        `wave-full` and `illegal-transition`; the 409 `idempotency-key-reused`
+        `wave-full`, `offers-already-open` and `illegal-transition`; the 409 `idempotency-key-reused`
         is itself never stored. Rows are kept 24 hours.
       schema:
         type: string
@@ -905,7 +1025,8 @@ components:
         `illegal-transition`, `concurrent-update`, `route-over-capacity`,
         `route-not-started`, `already-delivered`, `attempt-already-recorded`,
         `package-not-inducted`, `package-already-routed`, `stop-key-mismatch`,
-        `partner-inactive`, `partner-station-mismatch`, `route-incomplete`.
+        `partner-inactive`, `partner-station-mismatch`, `route-incomplete`,
+        `offers-already-open`, `offer-not-open`, `offer-expired`.
         `idempotency-key-reused` (the Idempotency-Key was already used with a
         different method, path or body). ErrWaveFull (`wave-full`),
         ErrInductionClosed (`induction-closed`) and ErrAlreadyInducted
@@ -1370,6 +1491,46 @@ components:
           description: Ordered stops; at most the partner's van capacity.
           items:
             $ref: '#/components/schemas/StopInput'
+    OfferRouteRequest:
+      type: object
+      additionalProperties: false
+      required: [rankedDspIds]
+      properties:
+        rankedDspIds:
+          type: array
+          description: The candidates, best first. The planner ranks them; no ranking is computed or stored elsewhere.
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+        offerTtlSeconds:
+          type: integer
+          minimum: 60
+          maximum: 86400
+          default: 900
+          description: How long each offer stays open, capped by the wave's delivery window end.
+    RouteOffer:
+      type: object
+      required: [offerId, dspId, rank, state, offeredAt, expiresAt]
+      properties:
+        offerId:
+          type: string
+        dspId:
+          type: string
+        rank:
+          type: integer
+          minimum: 1
+          description: Position of the partner in the candidate list of its cascade.
+        state:
+          type: string
+          enum: [OPEN, ACCEPTED, DECLINED, EXPIRED]
+        offeredAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
     Route:
       type: object
       required: [routeId, waveId, stationNodeId, state, stopCount, stops, attempts]
@@ -1396,6 +1557,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Attempt'
+        offers:
+          type: array
+          description: The offers of the route, oldest first (ADR 0025). Absent on a route never offered.
+          items:
+            $ref: '#/components/schemas/RouteOffer'
     RecordAttemptRequest:
       type: object
       additionalProperties: false

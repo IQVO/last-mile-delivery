@@ -43,8 +43,8 @@ func (c *Clock) Advance(d time.Duration) {
 // SequentialIDs is a ports.IDGenerator minting wave-1, route-1, dsp-1, ... one
 // counter per kind.
 type SequentialIDs struct {
-	mu                      sync.Mutex
-	waves, routes, partners int
+	mu                              sync.Mutex
+	waves, routes, partners, offers int
 }
 
 // NewWaveID returns the next wave id.
@@ -69,4 +69,12 @@ func (g *SequentialIDs) NewPartnerID() partner.ID {
 	defer g.mu.Unlock()
 	g.partners++
 	return partner.ID(fmt.Sprintf("dsp-%d", g.partners))
+}
+
+// NewOfferID returns the next offer id.
+func (g *SequentialIDs) NewOfferID() route.OfferID {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.offers++
+	return route.OfferID(fmt.Sprintf("offer-%d", g.offers))
 }

@@ -76,6 +76,17 @@ type Route struct {
 	StopCount     int
 	Stops         []Stop
 	Attempts      []Attempt
+	Offers        []Offer
+}
+
+// Offer is one offer of a route to a partner (ADR 0025).
+type Offer struct {
+	OfferID   string
+	DSPID     string
+	Rank      int
+	State     string
+	OfferedAt time.Time
+	ExpiresAt time.Time
 }
 
 // RouteFrom builds the view of a route. The internal NOT_ATTEMPTED outcome of
@@ -95,6 +106,9 @@ func RouteFrom(r *route.Route) Route {
 			continue
 		}
 		out.Attempts = append(out.Attempts, AttemptFrom(r.ID(), a))
+	}
+	for _, o := range r.Offers() {
+		out.Offers = append(out.Offers, Offer{OfferID: string(o.ID), DSPID: string(o.DSPID), Rank: o.Rank, State: string(o.State), OfferedAt: o.OfferedAt, ExpiresAt: o.ExpiresAt})
 	}
 	return out
 }

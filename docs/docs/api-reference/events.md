@@ -34,12 +34,15 @@ Source: `apis/asyncapi.yaml` (channels `lastMileEvents`, `lastMileAnalytics`, `l
 | `StopEtaWindowAssigned` | `com.retailnetwork.logistics.last-mile-delivery.route.StopEtaWindowAssigned` | `...last-mile-delivery.events` | `routeId` |
 | `PackageNotAttempted` | `com.retailnetwork.logistics.last-mile-delivery.route.PackageNotAttempted` | `...last-mile-delivery.events` | `routeId` |
 | `RouteReleased` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteReleased` | `...last-mile-delivery.events` | `routeId` |
+| `RouteOffered` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered` | `...last-mile-delivery.events` | `routeId` |
+| `RouteOfferAccepted` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted` | `...last-mile-delivery.events` | `routeId` |
+| `RouteOfferDeclined` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined` | `...last-mile-delivery.events` | `routeId` |
 | `PackageInductionDeferred` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | `...last-mile-delivery.events` | tracking number |
 | `PackageReturnInitiated` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | `...last-mile-delivery.events` | tracking number |
 | `DeliveryPointFlagged` | `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` | `...last-mile-delivery.events` | the profile's `stopKey` |
 | `RoutePlanned` | `com.retailnetwork.logistics.last-mile-delivery.route.RoutePlanned` | `...last-mile-delivery.analytics` **only** | `routeId` |
 
-Fourteen events travel on the events topic and `RoutePlanned` only on the analytics topic. Producer guarantees: written in the aggregate's transaction (transactional outbox), published at least once with a stable CloudEvents `id`, ordered per key, acks=all.
+Seventeen events travel on the events topic and `RoutePlanned` only on the analytics topic. Producer guarantees: written in the aggregate's transaction (transactional outbox), published at least once with a stable CloudEvents `id`, ordered per key, acks=all.
 
 ## Consumed
 

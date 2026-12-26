@@ -96,7 +96,7 @@ The layering is an executable test, not a convention: `internal/architecture/arc
 ## What it does
 
 - **Waves**: `DeliveryWave` is scheduled per station and service date (induct cutoff, delivery window, stop capacity), inducts packages, closes induction, dispatches, completes or is cancelled. Cancelling re-inducts its packages onto the next wave.
-- **Routes**: a `Route` hands packages inducted in its wave to a `DeliveryServicePartner`, starts out for delivery, records one attempt per package and completes (or is closed with packages never attempted, `CLOSED`, ADR 0021); the wave completes with its last route. A route planned without a partner is `UNASSIGNED` and cannot start yet ([ADR 0025](docs/adr/0025-route-offers-and-the-cascade.md)).
+- **Routes**: a `Route` hands packages inducted in its wave to a `DeliveryServicePartner`, starts out for delivery, records one attempt per package and completes (or is closed with packages never attempted, `CLOSED`, ADR 0021); the wave completes with its last route. A route planned without a partner is `UNASSIGNED` and is offered to ranked partners one at a time; once one accepts it is `PLANNED` ([ADR 0025](docs/adr/0025-route-offers-and-the-cascade.md)).
 - **Partners**: deactivating a partner releases its `PLANNED` routes (`RELEASED`, `RouteReleased`): their packages go back to the wave's planning pool, or, once the wave is dispatched, onto the next wave; routes already `OUT_FOR_DELIVERY` run on. A route whose row another writer held is released by the heal loop within a minute ([ADR 0022](docs/adr/0022-partner-deactivation-releases-planned-routes.md)).
 - **Attempts**: `PackageAttemptHistory` counts failures per tracking number; the third failure publishes `PackageReturnInitiated`, a package with no eligible wave publishes `PackageInductionDeferred`.
 
@@ -113,7 +113,7 @@ Specified in `apis/asyncapi.yaml`:
 
 | Topic | Direction | Messages |
 |---|---|---|
-| `retailnetwork.last-mile-delivery.events` | publishes (via the transactional outbox) | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `WaveCostDeclared`, `WaveEmissionDeclared`, `PackageOutForDelivery`, `PackagePickupOut`, `DeliveryAttempted`, `StopEtaWindowAssigned`, `PackageNotAttempted`, `RouteReleased`, `PackageInductionDeferred`, `PackageReturnInitiated`, `DeliveryPointFlagged` |
+| `retailnetwork.last-mile-delivery.events` | publishes (via the transactional outbox) | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `WaveCostDeclared`, `WaveEmissionDeclared`, `PackageOutForDelivery`, `PackagePickupOut`, `DeliveryAttempted`, `StopEtaWindowAssigned`, `PackageNotAttempted`, `RouteReleased`, `RouteOffered`, `RouteOfferAccepted`, `RouteOfferDeclined`, `PackageInductionDeferred`, `PackageReturnInitiated`, `DeliveryPointFlagged` |
 | `retailnetwork.last-mile-delivery.analytics` | publishes (analytics-only) | `RoutePlanned` |
 | `retailnetwork.linehaul-transportation.events` | consumes | `LoadArrived` |
 | `retailnetwork.node-topology.events` | consumes | `NodeRegistered`, `ServiceAreaAssigned` |
@@ -181,6 +181,9 @@ REST contract: [`apis/openapi.yaml`](apis/openapi.yaml) — 12 operations plus `
 | `POST` | `/routes/{routeId}/starts` | Start out for delivery (Idempotency-Key) |
 | `POST` | `/routes/{routeId}/attempts` | Record one delivery attempt per package (Idempotency-Key) |
 | `POST` | `/routes/{routeId}/closures` | Close an `OUT_FOR_DELIVERY` route with packages never attempted: terminal `CLOSED`, the skipped packages are re-inducted ([ADR 0021](docs/adr/0021-close-route-with-packages-unattempted.md); Idempotency-Key) |
+| `POST` | `/routes/{routeId}/offers` | Offer an `UNASSIGNED` route to ranked partners ([ADR 0025](docs/adr/0025-route-offers-and-the-cascade.md); Idempotency-Key) |
+| `POST` | `/routes/{routeId}/offers/{offerId}/acceptances` | Accept the open offer: the route becomes `PLANNED` (Idempotency-Key) |
+| `POST` | `/routes/{routeId}/offers/{offerId}/declines` | Decline the open offer: the next candidate is offered (Idempotency-Key) |
 | `POST` | `/partners` | Register a delivery service partner (Idempotency-Key) |
 | `POST` | `/partners/{dspId}/deactivations` | Deactivate a partner; its `PLANNED` routes become `RELEASED` in the same transaction, routes `OUT_FOR_DELIVERY` are untouched ([ADR 0022](docs/adr/0022-partner-deactivation-releases-planned-routes.md); Idempotency-Key) |
 
