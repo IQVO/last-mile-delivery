@@ -122,7 +122,9 @@ func (s *Server) handlePlanRoute(w http.ResponseWriter, r *http.Request) {
 	for _, st := range req.Stops {
 		stops = append(stops, route.Stop{No: st.StopNo, TrackingNumbers: st.TrackingNumbers})
 	}
-	v, err := s.PlanRoute.Execute(r.Context(), usecases.PlanRouteCommand{WaveID: wave.ID(req.WaveID), DSPID: partner.ID(req.DSPID), Stops: stops})
+	v, err := s.PlanRoute.Execute(r.Context(), usecases.PlanRouteCommand{
+		WaveID: wave.ID(req.WaveID), DSPID: partner.ID(req.DSPID.value), Unassigned: !req.DSPID.sent, Stops: stops,
+	})
 	if err != nil {
 		writeError(w, r, err)
 		return

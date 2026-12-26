@@ -68,6 +68,7 @@ func (r *releasedMigration) indexExists() bool {
 // narrower check; up again keeps the existing PLANNED and CLOSED rows.
 func TestMigrationsAllowAReleasedRoute(t *testing.T) {
 	r := newReleasedMigration(t)
+	must(t, r.m.Migrate(10))
 	if !r.indexExists() {
 		t.Fatal("0010 up must create routes_dsp_state_idx")
 	}

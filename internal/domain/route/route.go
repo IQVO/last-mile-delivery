@@ -5,7 +5,9 @@
 // PLANNED -> OUT_FOR_DELIVERY (StartRoute), OUT_FOR_DELIVERY -> COMPLETED
 // (CompleteRoute), OUT_FOR_DELIVERY -> CLOSED (CloseRoute, ADR 0021: the
 // packages without an attempt are marked NOT_ATTEMPTED) and PLANNED -> RELEASED
-// (ReleaseRoute, ADR 0022: the partner was deactivated before the van left). RecordAttempt keeps OUT_FOR_DELIVERY. Invariants: stops <= the
+// (ReleaseRoute, ADR 0022: the partner was deactivated before the van left). A
+// route planned without a partner is UNASSIGNED (ADR 0025): it has no dspId,
+// holds its packages and cannot start. RecordAttempt keeps OUT_FOR_DELIVERY. Invariants: stops <= the
 // partner's van capacity (ErrRouteOverCapacity); an attempt is recorded only on an
 // OUT_FOR_DELIVERY route (ErrRouteNotStarted); a package is delivered at most once
 // (ErrAlreadyDelivered). Gap Register G34 adds: a route holds only packages
@@ -56,8 +58,8 @@ type ID string
 // State is the lifecycle state of a route.
 type State string
 
-// The three route states of the model, plus CLOSED (ADR 0021) and RELEASED
-// (ADR 0022).
+// The three route states of the model, plus CLOSED (ADR 0021), RELEASED
+// (ADR 0022) and UNASSIGNED (ADR 0025).
 const (
 	StatePlanned        State = "PLANNED"
 	StateOutForDelivery State = "OUT_FOR_DELIVERY"
@@ -68,11 +70,17 @@ const (
 	// StateReleased: terminal; the route was released before the van left
 	// (its partner was deactivated) and holds no package any more (ADR 0022).
 	StateReleased State = "RELEASED"
+	// StateUnassigned: planned without a partner; no dspId (ADR 0025).
+	StateUnassigned State = "UNASSIGNED"
 )
 
-// Valid reports whether s is one of the five states.
+// Valid reports whether s is one of the six states.
 func (s State) Valid() bool {
-	return s == StatePlanned || s == StateOutForDelivery || s == StateCompleted || s == StateClosed || s == StateReleased
+	switch s {
+	case StatePlanned, StateOutForDelivery, StateCompleted, StateClosed, StateReleased, StateUnassigned:
+		return true
+	}
+	return false
 }
 
 // Outcome is the result of a delivery attempt.
@@ -272,7 +280,7 @@ func (r *Route) ID() ID { return r.id }
 // WaveID returns the wave the route runs in.
 func (r *Route) WaveID() wave.ID { return r.waveID }
 
-// DSPID returns the partner running the route.
+// DSPID returns the partner running the route; empty while UNASSIGNED.
 func (r *Route) DSPID() partner.ID { return r.dspID }
 
 // StationNodeID returns the station, copied from the wave.

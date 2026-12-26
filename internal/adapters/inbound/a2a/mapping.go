@@ -107,7 +107,7 @@ type attemptDTO struct {
 type routeDTO struct {
 	RouteID       string       `json:"routeId"`
 	WaveID        string       `json:"waveId"`
-	DSPID         string       `json:"dspId"`
+	DSPID         string       `json:"dspId,omitempty"`
 	StationNodeID string       `json:"stationNodeId"`
 	State         string       `json:"state"`
 	StopCount     int          `json:"stopCount"`
@@ -179,6 +179,10 @@ func summarizeWaves(list wavesDTO) string {
 
 // summarizeRoute is the one-line text form of one route.
 func summarizeRoute(r routeDTO) string {
-	return fmt.Sprintf("%s: %s, partner %s, wave %s, %d stops, %d attempts recorded",
-		r.RouteID, strings.ToLower(r.State), r.DSPID, r.WaveID, r.StopCount, len(r.Attempts))
+	who := "partner " + r.DSPID
+	if r.DSPID == "" {
+		who = "no partner"
+	}
+	return fmt.Sprintf("%s: %s, %s, wave %s, %d stops, %d attempts recorded",
+		r.RouteID, strings.ToLower(r.State), who, r.WaveID, r.StopCount, len(r.Attempts))
 }

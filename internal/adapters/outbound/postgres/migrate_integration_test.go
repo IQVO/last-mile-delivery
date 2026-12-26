@@ -84,8 +84,8 @@ func TestMigrationsCreateTheC5Objects(t *testing.T) {
 	defer func() { _, _ = m.Close() }()
 	// 0008 (the induction kind) is the ceiling now: stepping back four
 	// times crosses it, 0007, 0006 and 0005 together.
-	if err := m.Steps(-6); err != nil || exists(table) || !exists(column) {
-		t.Fatalf("0010+0009+0008+0007+0006+0005 down: err=%v, the table must go and the column stay", err)
+	if err := m.Steps(-7); err != nil || exists(table) || !exists(column) {
+		t.Fatalf("0011+0010+0009+0008+0007+0006+0005 down: err=%v, the table must go and the column stay", err)
 	}
 	if err := m.Steps(-1); err != nil || exists(column) {
 		t.Fatalf("0004 down: err=%v, the column must go", err)
@@ -120,8 +120,8 @@ func TestMigrationsCreateTheC4AreaMode(t *testing.T) {
 	defer func() { _, _ = m.Close() }()
 	// three steps back cross 0008 (the induction kind), 0007 (the wave stop
 	// emission) and 0006 together.
-	if err := m.Steps(-5); err != nil {
-		t.Fatalf("0010+0009+0008+0007+0006 down: %v", err)
+	if err := m.Steps(-6); err != nil {
+		t.Fatalf("0011+0010+0009+0008+0007+0006 down: %v", err)
 	}
 	if err := pool.QueryRow(context.Background(), column).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("0006 down must drop the column: n=%d err=%v", n, err)
@@ -158,8 +158,8 @@ func TestMigrationsCreateTheC9WaveEmission(t *testing.T) {
 	}
 	defer func() { _, _ = m.Close() }()
 	// two steps back cross 0008 (the induction kind) before 0007.
-	if err := m.Steps(-4); err != nil {
-		t.Fatalf("0010+0009+0008+0007 down: %v", err)
+	if err := m.Steps(-5); err != nil {
+		t.Fatalf("0011+0010+0009+0008+0007 down: %v", err)
 	}
 	if err := pool.QueryRow(context.Background(), column).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("0007 down must drop the column: n=%d err=%v", n, err)
@@ -209,8 +209,8 @@ func TestMigrationsCreateTheC8InductionKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = m.Close() }()
-	if err := m.Steps(-3); err != nil {
-		t.Fatalf("0010+0009+0008 down: %v", err)
+	if err := m.Steps(-4); err != nil {
+		t.Fatalf("0011+0010+0009+0008 down: %v", err)
 	}
 	if err := pool.QueryRow(context.Background(), column).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("0008 down must drop the column: n=%d err=%v", n, err)
@@ -272,8 +272,8 @@ func TestMigrationsAllowAClosedRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = m.Close() }()
-	if err := m.Steps(-2); err != nil {
-		t.Fatalf("0010+0009 down: %v", err)
+	if err := m.Steps(-3); err != nil {
+		t.Fatalf("0011+0010+0009 down: %v", err)
 	}
 	if err := insertRoute("route-d", "CLOSED"); err == nil {
 		t.Fatal("0009 down must restore the narrower state check")

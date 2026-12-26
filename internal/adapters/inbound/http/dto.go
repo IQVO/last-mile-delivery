@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/claudioed/last-mile-delivery/internal/application/views"
@@ -39,8 +40,21 @@ type stopInput struct {
 
 type planRouteRequest struct {
 	WaveID string      `json:"waveId"`
-	DSPID  string      `json:"dspId"`
+	DSPID  optionalID  `json:"dspId"`
 	Stops  []stopInput `json:"stops"`
+}
+
+// optionalID tells an absent field (an UNASSIGNED route, ADR 0025) from one that
+// is sent, so "" and null keep the answer they always had.
+type optionalID struct {
+	sent  bool
+	value string
+}
+
+// UnmarshalJSON records that the field was sent.
+func (o *optionalID) UnmarshalJSON(b []byte) error {
+	o.sent = true
+	return json.Unmarshal(b, &o.value)
 }
 
 type recordAttemptRequest struct {
@@ -101,7 +115,7 @@ type attemptBody struct {
 type routeBody struct {
 	RouteID       string        `json:"routeId"`
 	WaveID        string        `json:"waveId"`
-	DSPID         string        `json:"dspId"`
+	DSPID         string        `json:"dspId,omitempty"` // absent on an UNASSIGNED route
 	StationNodeID string        `json:"stationNodeId"`
 	State         string        `json:"state"`
 	StopCount     int           `json:"stopCount"`
