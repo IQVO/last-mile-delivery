@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+
+	"github.com/claudioed/last-mile-delivery/internal/application/errdesc"
 )
 
 // maxBodyBytes bounds every request body.
@@ -49,7 +51,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	p := problemFor(err)
 	detail := err.Error()
 	if p == internalProblem {
-		slog.ErrorContext(r.Context(), "request failed", "error", logReplacer.Replace(err.Error()), "method", logReplacer.Replace(r.Method), "path", sanitizeLog(r.URL.Path))
+		slog.ErrorContext(r.Context(), "request failed", "error", logReplacer.Replace(errdesc.Safe(err)), "method", logReplacer.Replace(r.Method), "path", sanitizeLog(r.URL.Path))
 		detail = "an unexpected error occurred"
 	}
 	writeProblem(w, r, p, detail)

@@ -20,6 +20,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/last-mile-delivery/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/last-mile-delivery/internal/adapters/inbound/http"
 	outboundkafka "github.com/claudioed/last-mile-delivery/internal/adapters/outbound/kafka"
 	outboxrelay "github.com/claudioed/last-mile-delivery/internal/adapters/outbound/outbox"
@@ -34,7 +36,7 @@ const (
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -115,7 +117,7 @@ func startConsumers(ad adapters, rt runtimeEnv, logger *slog.Logger) ([]*worker,
 			defer close(w.done)
 			logger.Info("consumer running", "consumer", consumer.Name, "topic", consumer.Topic, "group_id", group, "brokers", rt.brokers)
 			if err := consumer.Run(ctx); !errors.Is(err, context.Canceled) {
-				logger.Error("consumer stopped", "consumer", consumer.Name, "error", err)
+				logger.Error("consumer stopped", "consumer", consumer.Name, "error", errdesc.Safe(err))
 			}
 		}()
 	}
@@ -141,12 +143,12 @@ func startOutboxRelay(store outboxrelay.Store, brokers []string, logger *slog.Lo
 		defer close(w.done)
 		defer func() {
 			if err := sink.Close(); err != nil {
-				logger.Error("kafka relay sink close failed", "error", err)
+				logger.Error("kafka relay sink close failed", "error", errdesc.Safe(err))
 			}
 		}()
 		logger.Info("outbox relay running", "interval", interval, "max_attempts", maxAttempts, "topic", outboundkafka.EventsTopic)
 		if err := relay.Run(ctx); !errors.Is(err, context.Canceled) {
-			logger.Error("outbox relay stopped", "error", err)
+			logger.Error("outbox relay stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return w, stop
