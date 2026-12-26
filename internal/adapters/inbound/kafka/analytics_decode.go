@@ -55,6 +55,8 @@ func acknowledgedTypes() map[string]bool {
 		cloudevents.Type(entityRoute, "RouteOffered"):       true,
 		cloudevents.Type(entityRoute, "RouteOfferAccepted"): true,
 		cloudevents.Type(entityRoute, "RouteOfferDeclined"): true,
+		cloudevents.Type(entityRoute, "RouteOfferExpired"):  true,
+		cloudevents.Type(entityRoute, "RouteUncovered"):     true,
 	}
 }
 

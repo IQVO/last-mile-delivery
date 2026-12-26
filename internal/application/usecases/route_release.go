@@ -38,7 +38,7 @@ type ReleaseOutcome struct {
 // is INDUCTION_CLOSED the packages simply return to its planning pool. A route
 // that is no longer PLANNED reports released=false, locked=true.
 func (w writer) releaseRoute(ctx context.Context, id route.ID) (locked, released bool, err error) {
-	r, locked, err := w.lockForRelease(ctx, id)
+	r, locked, err := w.tryLockRoute(ctx, id, route.StatePlanned)
 	if err != nil || !locked || r == nil {
 		return locked, false, err
 	}
@@ -67,10 +67,10 @@ func (w writer) releaseRoute(ctx context.Context, id route.ID) (locked, released
 	return true, err == nil, err
 }
 
-// lockForRelease takes the route row and then its wave row without waiting.
+// tryLockRoute takes the route row and then its wave row without waiting.
 // It returns locked=false when either is held by another writer, and a nil
-// route (locked=true) when the route is no longer PLANNED.
-func (w writer) lockForRelease(ctx context.Context, id route.ID) (*route.Route, bool, error) {
+// route (locked=true) when the route is no longer in the wanted state.
+func (w writer) tryLockRoute(ctx context.Context, id route.ID, want route.State) (*route.Route, bool, error) {
 	locked, err := w.Routes.TryLock(ctx, id)
 	if err != nil || !locked {
 		return nil, locked, err
@@ -79,7 +79,7 @@ func (w writer) lockForRelease(ctx context.Context, id route.ID) (*route.Route, 
 	if err != nil {
 		return nil, true, err
 	}
-	if r.State() != route.StatePlanned {
+	if r.State() != want {
 		return nil, true, nil
 	}
 	locked, err = w.Waves.TryLock(ctx, r.WaveID())

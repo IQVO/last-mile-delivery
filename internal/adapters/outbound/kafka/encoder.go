@@ -122,7 +122,17 @@ type routeOfferedData struct {
 	ExpiresAt     string `json:"expiresAt"`
 }
 
-// offerAnsweredData is the payload of RouteOfferAccepted and RouteOfferDeclined.
+type routeUncoveredData struct {
+	RouteID         string   `json:"routeId"`
+	WaveID          string   `json:"waveId"`
+	StationNodeID   string   `json:"stationNodeId"`
+	TrackingNumbers []string `json:"trackingNumbers"`
+	Reason          string   `json:"reason"`
+	UncoveredAt     string   `json:"uncoveredAt"`
+}
+
+// offerAnsweredData is the payload of RouteOfferAccepted, RouteOfferDeclined
+// and RouteOfferExpired.
 type offerAnsweredData struct {
 	RouteID string `json:"routeId"`
 	OfferID string `json:"offerId"`
@@ -291,6 +301,13 @@ func offerPayload(ev shared.Event) (any, bool) {
 		return offerAnsweredData{RouteID: string(e.RouteID), OfferID: string(e.OfferID), DSPID: string(e.DSPID), At: ts(e.At)}, true
 	case route.RouteOfferDeclined:
 		return offerAnsweredData{RouteID: string(e.RouteID), OfferID: string(e.OfferID), DSPID: string(e.DSPID), At: ts(e.At)}, true
+	case route.RouteOfferExpired:
+		return offerAnsweredData{RouteID: string(e.RouteID), OfferID: string(e.OfferID), DSPID: string(e.DSPID), At: ts(e.At)}, true
+	case route.RouteUncovered:
+		return routeUncoveredData{
+			RouteID: string(e.RouteID), WaveID: string(e.WaveID), StationNodeID: e.StationNodeID,
+			TrackingNumbers: e.TrackingNumbers, Reason: string(e.Reason), UncoveredAt: ts(e.At),
+		}, true
 	}
 	return nil, false
 }

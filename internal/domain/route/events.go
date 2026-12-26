@@ -209,7 +209,47 @@ func (RouteOfferDeclined) Entity() string { return entity }
 // SubjectID returns the routeId.
 func (e RouteOfferDeclined) SubjectID() string { return string(e.RouteID) }
 
+// RouteOfferExpired is raised by Expire when the open offer was not answered in
+// time or its partner is no longer active.
+type RouteOfferExpired struct {
+	shared.Header
+	RouteID ID
+	OfferID OfferID
+	DSPID   partner.ID
+}
+
+// EventName returns "RouteOfferExpired".
+func (RouteOfferExpired) EventName() string { return "RouteOfferExpired" }
+
+// Entity returns "route".
+func (RouteOfferExpired) Entity() string { return entity }
+
+// SubjectID returns the routeId.
+func (e RouteOfferExpired) SubjectID() string { return string(e.RouteID) }
+
+// RouteUncovered is raised when nobody will take a route (ADR 0025): it holds
+// none of the listed packages any more.
+type RouteUncovered struct {
+	shared.Header
+	RouteID         ID
+	WaveID          wave.ID
+	StationNodeID   string
+	TrackingNumbers []string
+	Reason          UncoveredReason
+}
+
+// EventName returns "RouteUncovered".
+func (RouteUncovered) EventName() string { return "RouteUncovered" }
+
+// Entity returns "route".
+func (RouteUncovered) Entity() string { return entity }
+
+// SubjectID returns the routeId.
+func (e RouteUncovered) SubjectID() string { return string(e.RouteID) }
+
 var (
+	_ shared.Event = RouteOfferExpired{}
+	_ shared.Event = RouteUncovered{}
 	_ shared.Event = RouteOffered{}
 	_ shared.Event = RouteOfferAccepted{}
 	_ shared.Event = RouteOfferDeclined{}

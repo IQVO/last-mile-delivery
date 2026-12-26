@@ -3,7 +3,7 @@
 ## Status
 
 Proposed (2026-12-25). Extends ADR 0002 (a route may be planned without a partner) and ADR 0022.
-Delivered in steps; steps 1 and 2 are implemented (see Delivery).
+Delivered in steps; steps 1 to 3 are implemented (see Delivery).
 
 ## Context
 
@@ -34,16 +34,17 @@ and act. This context has no partner scorecard, and its cost declarations are pe
 | --- | --- | --- |
 | 1 | `UNASSIGNED` routes; migration 0011 (nullable `dsp_id`, `route_offers`, the two new states) | implemented |
 | 2 | offer, accept, decline; migration 0012 (candidates, TTL, offer order) | implemented |
-| 3 | expiry, `UNCOVERED`, sweep | not implemented |
+| 3 | expiry, `UNCOVERED`, sweep | implemented |
 
-Until step 3 nothing expires: an unanswered offer past its deadline can be neither accepted nor
-declined (`offer-expired`) and blocks a new cascade. A route whose candidates all declined, or whose
-declined offer had no eligible successor, stays `UNASSIGNED` and may be offered again. It holds its packages and keeps its wave open
-for ever once dispatched: **do not release this context before step 3 is merged.**
+The sweep runs in `cmd/api` every 30 s over at most 100 routes, one transaction each, with no
+configuration. It expires an `OPEN` offer that is past `expiresAt`, past the delivery window or made
+to an `INACTIVE` partner, and it also makes `UNCOVERED` an `UNASSIGNED` route that has no open offer
+(never offered) once its delivery window has ended: nothing else could ever free its packages. A late
+answer to an expired offer is refused as `offer-expired`, whether or not the sweep ran first.
 
 ## Consequences
 
-- `Route.dspId` is absent on an `UNASSIGNED` route (and later on an `UNCOVERED` one), so readers must
+- `Route.dspId` is absent on an `UNASSIGNED` route (and on an `UNCOVERED` one), so readers must
   tolerate its absence and the new states.
 - An `UNASSIGNED` route publishes nothing; `RoutePlanned` waits for a partner.
 - During a rolling update an old pod cannot read an `UNASSIGNED` row: do not use the feature until the

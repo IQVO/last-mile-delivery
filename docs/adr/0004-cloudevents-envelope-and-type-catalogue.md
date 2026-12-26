@@ -64,6 +64,8 @@ type: com.retailnetwork.logistics.last-mile-delivery.route.RouteReleased stream:
 type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged stream: events
@@ -83,9 +85,11 @@ type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.Delive
 | `StopEtaWindowAssigned` | `routeId` | StartRoute is saved, one per stop, after every `PackageOutForDelivery` (ADR 0013) | `{routeId, stopNo, stopKey, trackingNumbers, etaStart, etaEnd}` |
 | `PackageNotAttempted` | `routeId` | CloseRoute is saved, one per package without an attempt (ADR 0021) | `{routeId, waveId, trackingNumber, stationNodeId, closedAt, reason}` |
 | `RouteReleased` | `routeId` | a PLANNED route of a deactivated partner is released (ADR 0022) | `{routeId, waveId, dspId, stationNodeId, trackingNumbers, reason, releasedAt}` |
-| `RouteOffered` | `routeId` | an offer is opened: OfferRoute, or a decline that moves on (ADR 0025) | `{routeId, waveId, offerId, dspId, stationNodeId, rank, stopCount, expiresAt}` |
+| `RouteOffered` | `routeId` | an offer is opened: OfferRoute, or a decline or expiry that moves on (ADR 0025) | `{routeId, waveId, offerId, dspId, stationNodeId, rank, stopCount, expiresAt}` |
 | `RouteOfferAccepted` | `routeId` | AcceptOffer is saved, with `RoutePlanned` (ADR 0025) | `{routeId, offerId, dspId, at}` |
 | `RouteOfferDeclined` | `routeId` | DeclineOffer is saved (ADR 0025) | `{routeId, offerId, dspId, at}` |
+| `RouteOfferExpired` | `routeId` | the offer sweep lapses the open offer (ADR 0025) | `{routeId, offerId, dspId, at}` |
+| `RouteUncovered` | `routeId` | no candidate is left or the delivery window ended (ADR 0025) | `{routeId, waveId, stationNodeId, trackingNumbers, reason, uncoveredAt}` |
 | `PackageInductionDeferred` | `trackingNumber` | no wave accepts a package that is at the station | `{trackingNumber, assignmentId?}` |
 | `PackageReturnInitiated` | `trackingNumber` | the third failed attempt of a package | `{trackingNumber}` |
 | `DeliveryPointFlagged` | `stopKey` | RecordAttempt leaves a delivery point with two open counted failures and packages not told yet (ADR 0014) | `{stopKey, reason, failures, trackingNumbers, flaggedAt}` |

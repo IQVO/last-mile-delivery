@@ -27,6 +27,7 @@ Source: `internal/application/usecases/{waves,routes,partners,induct,consumers,q
 | `AcceptOffer` | `Route` | DSP | REST `POST /routes/{routeId}/offers/{offerId}/acceptances` ([ADR 0025](/docs/adr/0025-route-offers-and-the-cascade)) |
 | `DeclineOffer` | `Route` | DSP | REST `POST /routes/{routeId}/offers/{offerId}/declines` ([ADR 0025](/docs/adr/0025-route-offers-and-the-cascade)) |
 | `ContractPartner` | `DeliveryServicePartner` | station planner | REST `POST /partners` |
+| `ExpireRouteOffers` | `Route` (offer expiry, `UNCOVERED`, + re-induction, wave completion) | timer (every 30 s) | the offer sweep of `cmd/api` ([ADR 0025](/docs/adr/0025-route-offers-and-the-cascade)) |
 | `DeactivatePartner` | `DeliveryServicePartner` + `Route` (PLANNED to `RELEASED`, + re-induction, wave completion; [ADR 0022](/docs/adr/0022-partner-deactivation-releases-planned-routes)) | station planner | REST `POST /partners/{dspId}/deactivations` |
 | `InductOnArrival` (policy) | `PackageAttemptHistory`, `DeliveryWave` | `LoadArrived` | Kafka consumer `linehaul` |
 | `ApplyNodeRegistered`, `ApplyServiceAreaAssigned` | read models `rm_stations`, `rm_station_service_areas` | `NodeRegistered`, `ServiceAreaAssigned` | Kafka consumer `node-topology` |

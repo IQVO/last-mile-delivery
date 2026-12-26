@@ -221,14 +221,17 @@ func TestDeclineSkipsCandidatesThatCannotRunTheRoute(t *testing.T) {
 	}
 }
 
-func TestDeclineWithNoSuccessorLeavesTheRouteUnassigned(t *testing.T) {
+func TestDeclineWithNoSuccessorUncoversTheRoute(t *testing.T) {
 	r, wv, ps, now := cascade(t, time.Minute, "dsp-1")
 	events, err := r.DeclineOffer(Refusal{OfferID: "offer-1", NextID: "offer-2"}, wv, now)
-	if err != nil || len(events) != 1 || r.State() != StateUnassigned || len(r.Offers()) != 1 {
+	if err != nil || len(events) != 2 || r.State() != StateUncovered || len(r.Offers()) != 1 {
 		t.Fatalf("decline = %+v, %v", events, err)
 	}
-	if _, err := r.StartCascade(Cascade{Ranked: ps, TTL: time.Minute, OfferID: "offer-2"}, wv, now); err != nil {
-		t.Fatalf("offering again = %v", err)
+	if u, ok := events[1].(RouteUncovered); !ok || u.Reason != UncoveredExhausted {
+		t.Fatalf("second event = %+v", events[1])
+	}
+	if _, err := r.StartCascade(Cascade{Ranked: ps, TTL: time.Minute, OfferID: "offer-2"}, wv, now); !errors.Is(err, shared.ErrIllegalTransition) {
+		t.Fatalf("offering an uncovered route = %v", err)
 	}
 }
 
@@ -268,7 +271,7 @@ func TestADispatchedWaveStillTakesOffers(t *testing.T) {
 func TestDeclineNeverReoffersTheSameRank(t *testing.T) {
 	r, wv, ps, now := cascade(t, time.Minute, "dsp-1")
 	events, err := r.DeclineOffer(Refusal{OfferID: "offer-1", Rest: ps, NextID: "offer-2"}, wv, now)
-	if err != nil || len(events) != 1 {
+	if err != nil || len(events) != 2 || r.State() != StateUncovered || len(r.Offers()) != 1 {
 		t.Fatalf("decline = %+v, %v", events, err)
 	}
 }

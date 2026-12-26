@@ -595,9 +595,9 @@ paths:
       summary: Decline the open offer of a route (DeclineOffer)
       description: >-
         Publishes RouteOfferDeclined and offers the route to the next candidate
-        that can still run it (RouteOffered). With none left, or after the
-        wave's delivery window, the route stays UNASSIGNED with no open offer
-        and may be offered again. The offer must be OPEN (409 offer-not-open)
+        that can still run it (RouteOffered). With none left the route becomes
+        UNCOVERED, which is terminal and frees its packages (RouteUncovered,
+        ADR 0025). The offer must be OPEN (409 offer-not-open)
         and not past expiresAt (409 offer-expired).
       parameters:
         - $ref: '#/components/parameters/RouteId'
@@ -1431,7 +1431,7 @@ components:
             type: string
     RouteState:
       type: string
-      enum: [PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED, RELEASED, UNASSIGNED]
+      enum: [PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED, RELEASED, UNASSIGNED, UNCOVERED]
       description: >-
         CLOSED is terminal (CloseRoute, ADR 0021): the driver ended the route
         with packages unattempted. It counts as done for the wave, but it is
@@ -1439,7 +1439,10 @@ components:
         when its partner was deactivated; it keeps its stops for the record,
         holds no package any more and counts as done for the wave. UNASSIGNED
         (ADR 0025): planned without a partner; it holds its packages and does
-        not count as done.
+        not count as done. UNCOVERED is terminal (ADR 0025): no partner took
+        the route; it keeps its stops for the record, holds no package any
+        more and counts as done for the wave. An offer past its deadline is
+        EXPIRED by a sweep within about 30 seconds.
     Outcome:
       type: string
       enum: [DELIVERED, FAILED, COLLECTED]
@@ -1541,7 +1544,7 @@ components:
           type: string
         dspId:
           type: string
-          description: Absent on an UNASSIGNED route (ADR 0025).
+          description: Absent on an UNASSIGNED or UNCOVERED route (ADR 0025).
         stationNodeId:
           type: string
         state:

@@ -21,6 +21,10 @@ func registerDispatchSteps(sc *godog.ScenarioContext, w *world) {
 		_, w.err = usecases.NewDispatchWave(w.deps).Execute(w.ctx(), waveID(id))
 		return nil
 	})
+	sc.Step(`^the offer sweep runs$`, func() error {
+		_, err := usecases.NewExpireRouteOffers(w.deps).Execute(w.ctx(), usecases.ExpiryBatch)
+		return err
+	})
 	sc.Step(`^exactly (\d+) "([^"]*)" events? (?:were|was) published$`, w.assertEventCount)
 	sc.Step(`^the "([^"]*)" event for (?:wave|package|route) "([^"]*)" has "([^"]*)" "([^"]*)"$`, w.assertEventField)
 }
@@ -66,6 +70,8 @@ func eventField(ev shared.Event, field string) (string, bool) {
 		return waveCancelledField(e, field)
 	case route.RoutePlanned:
 		return routePlannedField(e, field)
+	case route.RouteOffered:
+		return string(e.DSPID), field == "dspId"
 	case route.PackageOutForDelivery:
 		return outForDeliveryField(e, field)
 	case route.DeliveryAttempted:

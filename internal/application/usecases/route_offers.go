@@ -23,10 +23,7 @@ func (w writer) changeRoute(ctx context.Context, id route.ID, apply func(context
 		if err != nil {
 			return views.Route{}, err
 		}
-		if err := w.Routes.Save(ctx, r); err != nil {
-			return views.Route{}, err
-		}
-		if err := w.publish(ctx, events); err != nil {
+		if err := w.saveOffered(ctx, r, wv, events); err != nil {
 			return views.Route{}, err
 		}
 		return views.RouteFrom(r), nil
@@ -102,7 +99,8 @@ type DeclineOffer struct{ writer }
 func NewDeclineOffer(d Deps) *DeclineOffer { return &DeclineOffer{writer{d}} }
 
 // Execute declines the offer (RouteOfferDeclined) and offers the route to the
-// next candidate that can still run it (RouteOffered).
+// next candidate that can still run it (RouteOffered); with none left the route
+// becomes UNCOVERED (RouteUncovered).
 func (uc *DeclineOffer) Execute(ctx context.Context, id route.ID, offer route.OfferID) (views.Route, error) {
 	return uc.changeRoute(ctx, id, func(ctx context.Context, r *route.Route, wv *wave.DeliveryWave) ([]shared.Event, error) {
 		rest, err := uc.partnersOf(ctx, r.NextCandidates(offer))

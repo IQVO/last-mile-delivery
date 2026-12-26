@@ -61,11 +61,12 @@ type RouteRepository interface {
 	// Get returns the route, or ErrNotFound.
 	Get(ctx context.Context, id route.ID) (*route.Route, error)
 	// PackagesInWave returns every tracking number held by any route of the
-	// wave that is not RELEASED (empty when none), ordered ascending: a
-	// released route holds no package (ADR 0022).
+	// wave that is neither RELEASED nor UNCOVERED (empty when none), ordered
+	// ascending: such a route holds no package (ADR 0022, 0025).
 	PackagesInWave(ctx context.Context, id wave.ID) ([]string, error)
 	// CountUncompleted returns how many routes of the wave are neither
-	// COMPLETED, CLOSED (ADR 0021) nor RELEASED (ADR 0022).
+	// COMPLETED, CLOSED (ADR 0021), RELEASED (ADR 0022) nor UNCOVERED
+	// (ADR 0025).
 	CountUncompleted(ctx context.Context, id wave.ID) (int, error)
 	// Save persists the route under the concurrency rule of the package
 	// comment; an adapter appends the attempts not stored yet.
@@ -77,6 +78,12 @@ type RouteRepository interface {
 	// routes whose partner is INACTIVE and whose routeId sorts after the
 	// cursor ("" = from the start), ascending (ADR 0022 heal pass).
 	ListPlannedOfInactivePartners(ctx context.Context, after route.ID, limit int) ([]route.ID, error)
+	// ListDueOffers returns at most limit ids of the UNASSIGNED routes the
+	// offer sweep has work for, whose routeId sorts after the cursor,
+	// ascending (ADR 0025): an OPEN offer that expires at or before now or
+	// whose partner is INACTIVE, or a wave whose delivery window ended at or
+	// before now.
+	ListDueOffers(ctx context.Context, now time.Time, after route.ID, limit int) ([]route.ID, error)
 	// TryLock takes the route's row lock for the current unit of work without
 	// waiting (FOR UPDATE SKIP LOCKED): false means another writer holds it,
 	// so a batch writer skips the row and a later pass takes it (ADR 0022).

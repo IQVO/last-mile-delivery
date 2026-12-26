@@ -56,7 +56,7 @@ func TestRunWiresTheReleaseHeal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"startReleaseHeal(ad.deps, logger)", "append(consumers, purge, heal)", "closeHeal()"} {
+	for _, want := range []string{"startReleaseHeal(ad.deps, logger)", "append(consumers, purge, heal, sweep)", "closeHeal()"} {
 		if !strings.Contains(string(src), want) {
 			t.Fatalf("cmd/api/main.go does not contain %q", want)
 		}
