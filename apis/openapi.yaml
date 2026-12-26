@@ -375,7 +375,10 @@ paths:
         partner's van capacity (ErrRouteOverCapacity, 409
         route-over-capacity). Every package must be inducted in the wave and
         not on another route, and the packages of one stop must share one
-        stopKey (G34).
+        stopKey (G34). Without a dspId the route is created UNASSIGNED (ADR
+        0025): the wave and package rules apply, the partner rules do not, and
+        nothing is published. An UNASSIGNED route holds its packages, keeps the
+        wave open and cannot start (409 illegal-transition).
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1307,13 +1310,15 @@ components:
             type: string
     RouteState:
       type: string
-      enum: [PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED, RELEASED]
+      enum: [PLANNED, OUT_FOR_DELIVERY, COMPLETED, CLOSED, RELEASED, UNASSIGNED]
       description: >-
         CLOSED is terminal (CloseRoute, ADR 0021): the driver ended the route
         with packages unattempted. It counts as done for the wave, but it is
         not COMPLETED. RELEASED is terminal (ADR 0022): the route was PLANNED
         when its partner was deactivated; it keeps its stops for the record,
-        holds no package any more and counts as done for the wave.
+        holds no package any more and counts as done for the wave. UNASSIGNED
+        (ADR 0025): planned without a partner; it holds its packages and does
+        not count as done.
     Outcome:
       type: string
       enum: [DELIVERED, FAILED, COLLECTED]
@@ -1352,12 +1357,13 @@ components:
     PlanRouteRequest:
       type: object
       additionalProperties: false
-      required: [waveId, dspId, stops]
+      required: [waveId, stops]
       properties:
         waveId:
           type: string
         dspId:
           type: string
+          description: Omit it to plan an UNASSIGNED route (ADR 0025).
         stops:
           type: array
           minItems: 1
@@ -1366,7 +1372,7 @@ components:
             $ref: '#/components/schemas/StopInput'
     Route:
       type: object
-      required: [routeId, waveId, dspId, stationNodeId, state, stopCount, stops, attempts]
+      required: [routeId, waveId, stationNodeId, state, stopCount, stops, attempts]
       properties:
         routeId:
           type: string
@@ -1374,6 +1380,7 @@ components:
           type: string
         dspId:
           type: string
+          description: Absent on an UNASSIGNED route (ADR 0025).
         stationNodeId:
           type: string
         state:

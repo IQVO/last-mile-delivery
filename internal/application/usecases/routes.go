@@ -16,7 +16,10 @@ import (
 type PlanRouteCommand struct {
 	WaveID wave.ID
 	DSPID  partner.ID
-	Stops  []route.Stop
+	// Unassigned plans the route without a partner (ADR 0025); DSPID is then
+	// ignored.
+	Unassigned bool
+	Stops      []route.Stop
 }
 
 // PlanRoute plans a route of a partner in a wave.
@@ -26,16 +29,19 @@ type PlanRoute struct{ writer }
 func NewPlanRoute(d Deps) *PlanRoute { return &PlanRoute{writer{d}} }
 
 // Execute loads the wave and the partner (read only), plans the route under the
-// rules of ADR 0002 A12 and saves it with RoutePlanned.
+// rules of ADR 0002 A12 and saves it with RoutePlanned. An Unassigned command
+// reads no partner and saves an UNASSIGNED route with no event (ADR 0025).
 func (uc *PlanRoute) Execute(ctx context.Context, cmd PlanRouteCommand) (views.Route, error) {
 	return transact(ctx, uc.UoW, func(ctx context.Context) (views.Route, error) {
 		wv, err := uc.Waves.Get(ctx, cmd.WaveID)
 		if err != nil {
 			return views.Route{}, err
 		}
-		p, err := uc.Partners.Get(ctx, cmd.DSPID)
-		if err != nil {
-			return views.Route{}, err
+		var p *partner.DeliveryServicePartner
+		if !cmd.Unassigned {
+			if p, err = uc.Partners.Get(ctx, cmd.DSPID); err != nil {
+				return views.Route{}, err
+			}
 		}
 		routed, err := uc.Routes.PackagesInWave(ctx, wv.ID())
 		if err != nil {
@@ -45,7 +51,7 @@ func (uc *PlanRoute) Execute(ctx context.Context, cmd PlanRouteCommand) (views.R
 		for _, tn := range routed {
 			held[tn] = true
 		}
-		r, events, err := route.Plan(uc.IDs.NewRouteID(), cmd.Stops, route.Planning{Wave: wv, Partner: p, Routed: held}, uc.now())
+		r, events, err := uc.plan(cmd, route.Planning{Wave: wv, Partner: p, Routed: held})
 		if err != nil {
 			return views.Route{}, err
 		}
@@ -57,6 +63,15 @@ func (uc *PlanRoute) Execute(ctx context.Context, cmd PlanRouteCommand) (views.R
 		}
 		return views.RouteFrom(r), nil
 	})
+}
+
+// plan builds the route the command asks for, with the events it raises.
+func (uc *PlanRoute) plan(cmd PlanRouteCommand, pl route.Planning) (*route.Route, []shared.Event, error) {
+	if cmd.Unassigned {
+		r, err := route.PlanUnassigned(uc.IDs.NewRouteID(), cmd.Stops, pl)
+		return r, nil, err
+	}
+	return route.Plan(uc.IDs.NewRouteID(), cmd.Stops, pl, uc.now())
 }
 
 // StartRoute starts a PLANNED route whose wave is DISPATCHED.

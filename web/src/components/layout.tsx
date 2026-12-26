@@ -57,6 +57,7 @@ const ROUTE_TONE: Record<RouteState, Tone> = {
   PLANNED: "neutral",
   OUT_FOR_DELIVERY: "progress",
   COMPLETED: "success",
+  UNASSIGNED: "warning",
 };
 
 export function WaveStatePill({ state }: { state: WaveState }) {

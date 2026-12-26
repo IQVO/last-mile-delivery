@@ -88,7 +88,7 @@ type attemptView struct {
 type routeView struct {
 	RouteID       string        `json:"routeId"`
 	WaveID        string        `json:"waveId"`
-	DSPID         string        `json:"dspId"`
+	DSPID         string        `json:"dspId,omitempty"`
 	StationNodeID string        `json:"stationNodeId"`
 	State         string        `json:"state"`
 	StopCount     int           `json:"stopCount"`
@@ -227,8 +227,9 @@ func (d Deps) registerTools(server *mcp.Server) {
 	addTool(server, &mcp.Tool{
 		Name: "get_route",
 		Description: "Read one route of a delivery service partner: its state (PLANNED, OUT_FOR_DELIVERY, COMPLETED, " +
-			"CLOSED or RELEASED; CLOSED is terminal, ADR 0021: the route was closed with packages never attempted; " +
-			"RELEASED is terminal, ADR 0022: the route was released before the van left because its partner was deactivated), " +
+			"CLOSED, RELEASED or UNASSIGNED; CLOSED is terminal, ADR 0021: the route was closed with packages never attempted; " +
+			"RELEASED is terminal, ADR 0022: the route was released before the van left because its partner was deactivated; " +
+			"UNASSIGNED, ADR 0025: planned without a partner, so dspId is omitted), " +
 			"its numbered stops with the trackingNumbers of each and the outcome derived from the per-package attempts " +
 			"(omitted until every package of the stop has one), and every recorded attempt (trackingNumber, DELIVERED or " +
 			"FAILED, the optional outcomeDetail, failureReason, at); a package without an attempt, such as one skipped " +
