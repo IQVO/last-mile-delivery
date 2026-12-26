@@ -40,6 +40,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/last-mile-delivery/internal/application/errdesc"
+
 	inbounda2a "github.com/claudioed/last-mile-delivery/internal/adapters/inbound/a2a"
 	"github.com/claudioed/last-mile-delivery/internal/adapters/outbound/postgres"
 	"github.com/claudioed/last-mile-delivery/internal/adapters/outbound/telemetry"
@@ -99,7 +101,7 @@ func checkAgentURL(raw string) error {
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("a2a server exited with error", "error", err)
+		slog.Error("a2a server exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }

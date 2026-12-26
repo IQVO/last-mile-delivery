@@ -29,6 +29,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/last-mile-delivery/internal/application/errdesc"
+
 	"github.com/claudioed/last-mile-delivery/internal/adapters/inbound/reportshttp"
 	"github.com/claudioed/last-mile-delivery/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/last-mile-delivery/internal/adapters/outbound/telemetry"
@@ -72,7 +74,7 @@ func main() {
 	err := run(ctx, os.Getenv)
 	stop()
 	if err != nil {
-		slog.Error("lm-reports exited with error", "error", err)
+		slog.Error("lm-reports exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }

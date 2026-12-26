@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/claudioed/last-mile-delivery/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/claudioed/last-mile-delivery/internal/adapters/kafka/cloudevents"
@@ -49,5 +51,5 @@ func sanitizeErr(err error) string {
 	if err == nil {
 		return ""
 	}
-	return sanitizeLog(err.Error())
+	return sanitizeLog(errdesc.Safe(err))
 }

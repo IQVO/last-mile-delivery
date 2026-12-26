@@ -37,6 +37,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/last-mile-delivery/internal/application/errdesc"
+
 	inboundmcp "github.com/claudioed/last-mile-delivery/internal/adapters/inbound/mcp"
 	"github.com/claudioed/last-mile-delivery/internal/adapters/outbound/postgres"
 	"github.com/claudioed/last-mile-delivery/internal/adapters/outbound/telemetry"
@@ -53,7 +55,7 @@ var errNoDatabase = errors.New("DATABASE_URL is required: this context runs on r
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("mcp server exited with error", "error", err)
+		slog.Error("mcp server exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
