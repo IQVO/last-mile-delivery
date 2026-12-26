@@ -75,7 +75,7 @@ internal/
                              consumers (inbox table, retry, <topic>.dlq)
     inbound/mcp/             the three read-only MCP tools
     inbound/a2a/             the two read-only A2A skills
-    inbound/requestlog/      the request log line
+    httpobs/                 the request log line
     outbound/postgres/       pgxpool repos, embedded golang-migrate, UnitOfWork
     outbound/outbox/         transactional outbox writer + relay
     outbound/kafka/          the topic publisher behind the relay

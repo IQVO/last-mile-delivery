@@ -133,11 +133,11 @@ func TestHexagonalArchitecture(t *testing.T) {
 	t.Run("the analytical store depends only on the analytics read model and schema", func(t *testing.T) {
 		// The analytical database adapter implements the report ports over the
 		// embedded analytical migrations (the root analytics package) and
-		// nothing else: no OLTP domain, application or adapter import.
+		// the redacting pgtrace leaf; no OLTP domain, application or other adapter.
 		rule := &configuration.DependenciesRule{
 			Package: "**.internal.adapters.outbound.analyticsstore.**",
 			ShouldOnlyDependsOn: &configuration.Dependencies{
-				Internal: []string{"**.internal.analytics.**", "**.internal.adapters.outbound.analyticsstore.**", "**.last-mile-delivery.analytics"},
+				Internal: []string{"**.internal.analytics.**", "**.internal.adapters.outbound.analyticsstore.**", "**.internal.adapters.outbound.pgtrace", "**.last-mile-delivery.analytics"},
 			},
 		}
 

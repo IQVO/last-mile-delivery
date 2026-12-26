@@ -68,16 +68,30 @@ func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Even
 		return reply(ec, envelope{Skill: "", Problem: problem}, problem.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
+	name := spanSkillName(req.Skill)
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+name)
 	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
+	span.SetAttributes(attribute.String("a2a.skill", name))
 
 	dto, problem := run(ctx, deps, req)
 	if problem != nil {
-		span.SetStatus(codes.Error, problem.Detail)
+		// The title only: the detail quotes client-chosen text.
+		span.RecordError(errors.New(problem.Title))
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: problem}, problem.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: dto}, dto.Summary())
+}
+
+// spanSkillName bounds the span name: the skill id is chosen by the caller,
+// so anything not advertised is reported as "unknown".
+func spanSkillName(skill string) string {
+	switch skill {
+	case skillListWaves, skillGetRoute:
+		return skill
+	default:
+		return "unknown"
+	}
 }
 
 // run dispatches one validated request to its skill.
@@ -185,7 +199,7 @@ func (d Deps) listWaves(ctx context.Context, rawArgs json.RawMessage) (wavesDTO,
 	}
 	waves, err := d.ListWaves.Execute(ctx, args.StationNodeID, args.ServiceDate)
 	if err != nil {
-		return wavesDTO{}, problemFromUseCase(err, skillListWaves, "")
+		return wavesDTO{}, problemFromUseCase(ctx, err, skillListWaves, "")
 	}
 	return toWavesDTO(args.StationNodeID, args.ServiceDate, waves), nil
 }
@@ -202,7 +216,7 @@ func (d Deps) getRoute(ctx context.Context, rawArgs json.RawMessage) (routeDTO, 
 	}
 	r, err := d.GetRoute.Execute(ctx, route.ID(args.RouteID))
 	if err != nil {
-		return routeDTO{}, problemFromUseCase(err, skillGetRoute, args.RouteID)
+		return routeDTO{}, problemFromUseCase(ctx, err, skillGetRoute, args.RouteID)
 	}
 	return toRouteDTO(r), nil
 }
@@ -217,14 +231,14 @@ func (d Deps) getRoute(ctx context.Context, rawArgs json.RawMessage) (routeDTO, 
 // agent client. Domain rejections are EXPECTED business outcomes and are
 // answered as problems; anything unrecognised is still answered as one, so
 // the calling agent always receives a structured, machine-readable result.
-func problemFromUseCase(err error, skill, id string) *problem {
+func problemFromUseCase(ctx context.Context, err error, skill, id string) *problem {
 	switch {
 	case errors.Is(err, ports.ErrNotFound):
 		return &problem{Type: "not-found", Title: "Resource not found", Detail: notFoundDetail(skill, id), Status: http.StatusNotFound}
 	case errors.Is(err, shared.ErrValidation):
 		return &problem{Type: "validation-failed", Title: "Validation failed", Detail: validationDetail(skill), Status: http.StatusUnprocessableEntity}
 	default:
-		slog.Error("a2a skill failed", "skill", logReplacer.Replace(skill), "error", logReplacer.Replace(err.Error()))
+		slog.ErrorContext(ctx, "a2a skill failed", "skill", logReplacer.Replace(skill), "error", logReplacer.Replace(err.Error()))
 		return &problem{Type: "internal-error", Title: "Internal server error", Detail: "the skill failed; see server logs (trace id in the response metadata)", Status: http.StatusInternalServerError}
 	}
 }

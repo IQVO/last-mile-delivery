@@ -158,7 +158,7 @@ otel:
   serviceName: "last-mile-delivery"
 
 # ENVIRONMENT of the api: deployment.environment.name on every span, metric and
-# log of the api. (mcp.environment and a2a.environment set the same for those components.)
+# log of the api. (mcp.environment and a2a.environment override it for those components; empty follows it.)
 environment: "production"
 
 # Extra env vars appended to the api container as a raw list. The chart refuses
@@ -220,7 +220,7 @@ mcp:
   replicaCount: 1
   httpAddr: ":8090"                  # MCP_ADDR
   serviceVersion: "1.0.0"            # SERVICE_VERSION (reported in the initialize handshake)
-  environment: "local"               # ENVIRONMENT (logged at boot)
+  environment: ""                    # ENVIRONMENT; empty = the top-level `environment`
   service:
     type: ClusterIP
     port: 8090
@@ -266,7 +266,7 @@ a2a:
   # override it with the Agent Router path when the agent must be reachable off-cluster.
   agentUrl: ""
   serviceVersion: "1.0.0"            # SERVICE_VERSION (reported on the Agent Card)
-  environment: "local"               # ENVIRONMENT (logged at boot)
+  environment: ""                    # ENVIRONMENT; empty = the top-level `environment`
   service:
     type: ClusterIP
     port: 8093

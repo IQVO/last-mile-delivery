@@ -27,6 +27,8 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/claudioed/last-mile-delivery/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/last-mile-delivery/internal/analytics/report"
@@ -46,6 +48,10 @@ const (
 
 // OwnTopics is the projector's subscription: both of this context's topics.
 func OwnTopics() []string { return []string{OwnEventsTopic, OwnAnalyticsTopic} }
+
+// errUnknownType is the reason logged for a type the projection does not know.
+// The type itself is producer-chosen text, so it is not repeated.
+var errUnknownType = errors.New("unknown CloudEvents type")
 
 // skipWarnEvery bounds the WARN lines for skipped messages: the first skip is
 // logged, then at most one line per interval carrying the number suppressed.
@@ -149,14 +155,14 @@ func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, msg kafkago.Messa
 	kind, projected := projectedKinds()[evt.Type()]
 	if !projected {
 		if !acknowledgedTypes()[evt.Type()] {
-			c.skipped(ctx, msg, fmt.Errorf("unknown CloudEvents type %q", evt.Type()))
+			c.skipped(ctx, msg, errUnknownType)
 		}
 		return nil
 	}
 	event, err := toEvent(kind, evt)
 	if err != nil {
 		//dlq:deterministic toEvent is a pure decode+validation of the event bytes (DataAs, subject and required-field checks; no ctx, no I/O), so cancellation cannot produce this error and the same bytes always fail
-		return c.deadLetter(ctx, msg, err)
+		return c.deadLetter(ctx, msg, fmt.Errorf("%w: %w", errBadPayload, err))
 	}
 	if _, err := c.Projection.Apply(ctx, event); err != nil {
 		if errors.Is(err, report.ErrRejected) {
@@ -182,7 +188,7 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 	if emit, suppressed := c.skips.allow(); emit {
 		defaultLogger(c.Logger).WarnContext(ctx, "analytics: skipping a message that is not a projected CloudEvent "+
 			"(further skips are counted, not logged, until the next interval)",
-			"error", sanitizeErr(cause), "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset,
+			"error", errText(cause), "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset,
 			"suppressed_since_last_warning", suppressed)
 	}
 }
@@ -192,7 +198,8 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 // loop retries the message), so a poison message is never lost.
 func (c *AnalyticsConsumer) deadLetter(ctx context.Context, msg kafkago.Message, cause error) error {
 	defaultLogger(c.Logger).ErrorContext(ctx, "analytics: dead-lettering a message that can never be projected",
-		"error", sanitizeErr(cause), "dlq_topic", c.DLQTopic, "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset)
+		"error", errText(cause), "dlq_topic", c.DLQTopic, "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset)
+	trace.SpanFromContext(ctx).SetStatus(codes.Error, errText(cause))
 	if err := publishDeadLetter(ctx, c.DLQ, c.DLQTopic, msg, cause); err != nil {
 		return fmt.Errorf("analytics: publish to dead-letter topic %s: %w", c.DLQTopic, err)
 	}
