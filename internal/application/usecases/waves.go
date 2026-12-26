@@ -156,6 +156,9 @@ func (w writer) reinductLeftovers(ctx context.Context, wv *wave.DeliveryWave) er
 // committed concurrently with the deactivation and the heal pass that
 // releases it (ADR 0022).
 func (w writer) refuseInactivePartner(ctx context.Context, r *route.Route) error {
+	if r.State() == route.StateUnassigned {
+		return nil // no partner to check: Start answers illegal-transition (ADR 0025)
+	}
 	p, err := w.Partners.Get(ctx, r.DSPID())
 	if err != nil {
 		return err

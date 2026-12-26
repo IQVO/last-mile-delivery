@@ -67,7 +67,7 @@ spec:
             - name: SERVICE_VERSION
               value: {{ .Values.mcp.serviceVersion | quote }}
             - name: ENVIRONMENT
-              value: {{ .Values.mcp.environment | quote }}
+              value: {{ .Values.mcp.environment | default .Values.environment | quote }}
             {{- if .Values.otel.enabled }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.otel.endpoint | quote }}

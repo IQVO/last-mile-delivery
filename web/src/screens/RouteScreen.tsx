@@ -66,7 +66,7 @@ function RouteBody({ route }: { route: DeliveryRoute }) {
           items={[
             { label: "State", value: <RouteStatePill state={route.state} /> },
             { label: "Wave", value: route.waveId },
-            { label: "Partner", value: route.dspId },
+            { label: "Partner", value: route.dspId ?? "—" },
             { label: "Station", value: route.stationNodeId },
             { label: "Stops", value: String(route.stopCount) },
           ]}

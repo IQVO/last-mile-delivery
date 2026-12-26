@@ -27,7 +27,7 @@ internal/
     inbound/kafka/           three consumers, inbox, retry, dead letter, tracing
     inbound/mcp/             three read-only tools
     inbound/a2a/             two read-only skills, Agent Card
-    inbound/requestlog/      access-log middleware shared by the routers
+    httpobs/                 access-log middleware shared by the routers
     outbound/postgres/       pgxpool repositories, UnitOfWork, outbox, idempotency store, embedded migrations
     outbound/kafka/          event encoder, relay sink (Kafka writer), broker health check
     outbound/outbox/         the relay loop

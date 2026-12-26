@@ -30,11 +30,14 @@ func normaliseAttempts(in []Attempt) []Attempt {
 }
 
 func checkSnapshot(s Snapshot) error {
-	if !shared.ValidID(string(s.ID)) || !shared.ValidID(string(s.WaveID)) || !shared.ValidID(string(s.DSPID)) || !shared.ValidID(s.StationNodeID) {
-		return errors.New("routeId, waveId, dspId and stationNodeId must be valid ids")
+	if !shared.ValidID(string(s.ID)) || !shared.ValidID(string(s.WaveID)) || !shared.ValidID(s.StationNodeID) {
+		return errors.New("routeId, waveId and stationNodeId must be valid ids")
 	}
 	if s.Version < 1 || !s.State.Valid() {
 		return errors.New("a version of at least 1 and a route state are required")
+	}
+	if err := checkSnapshotPartner(s); err != nil {
+		return err
 	}
 	if err := checkStops(s.Stops); err != nil {
 		return err
@@ -45,13 +48,30 @@ func checkSnapshot(s Snapshot) error {
 	return nil
 }
 
-// mayHoldAttempts reports whether a route in state s may have attempts: a
-// PLANNED or RELEASED route never left the station.
-func (s State) mayHoldAttempts() bool { return s != StatePlanned && s != StateReleased }
+// checkSnapshotPartner: an UNASSIGNED route has no dspId, every other one has a
+// valid dspId (ADR 0025).
+func checkSnapshotPartner(s Snapshot) error {
+	if s.State == StateUnassigned {
+		if s.DSPID != "" {
+			return errors.New("an UNASSIGNED route has no dspId")
+		}
+		return nil
+	}
+	if !shared.ValidID(string(s.DSPID)) {
+		return errors.New("dspId must be a valid id")
+	}
+	return nil
+}
+
+// mayHoldAttempts reports whether a route in state s may have attempts: an
+// UNASSIGNED, PLANNED or RELEASED route never left the station.
+func (s State) mayHoldAttempts() bool {
+	return s != StatePlanned && s != StateReleased && s != StateUnassigned
+}
 
 func checkSnapshotAttempts(s Snapshot) error {
 	if !s.State.mayHoldAttempts() && len(s.Attempts) > 0 {
-		return errors.New("a PLANNED or RELEASED route has no attempts")
+		return errors.New("an UNASSIGNED, PLANNED or RELEASED route has no attempts")
 	}
 	on := map[string]bool{}
 	for _, st := range s.Stops {

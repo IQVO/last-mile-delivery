@@ -63,6 +63,7 @@ Source: `internal/domain/wave/wave.go` (`move`, `Induct`, `Cancel`).
 ```mermaid
 stateDiagram-v2
     [*] --> PLANNED: PlanRoute
+    [*] --> UNASSIGNED: PlanRoute without dspId (ADR 0025)
     PLANNED --> OUT_FOR_DELIVERY: StartRoute
     OUT_FOR_DELIVERY --> COMPLETED: every package attempted
     OUT_FOR_DELIVERY --> CLOSED: CloseRoute (ADR 0021)

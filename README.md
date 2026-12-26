@@ -75,7 +75,7 @@ internal/
                              consumers (inbox table, retry, <topic>.dlq)
     inbound/mcp/             the three read-only MCP tools
     inbound/a2a/             the two read-only A2A skills
-    inbound/requestlog/      the request log line
+    httpobs/                 the request log line
     outbound/postgres/       pgxpool repos, embedded golang-migrate, UnitOfWork
     outbound/outbox/         transactional outbox writer + relay
     outbound/kafka/          the topic publisher behind the relay
@@ -96,7 +96,7 @@ The layering is an executable test, not a convention: `internal/architecture/arc
 ## What it does
 
 - **Waves**: `DeliveryWave` is scheduled per station and service date (induct cutoff, delivery window, stop capacity), inducts packages, closes induction, dispatches, completes or is cancelled. Cancelling re-inducts its packages onto the next wave.
-- **Routes**: a `Route` hands packages inducted in its wave to a `DeliveryServicePartner`, starts out for delivery, records one attempt per package and completes (or is closed with packages never attempted, `CLOSED`, ADR 0021); the wave completes with its last route.
+- **Routes**: a `Route` hands packages inducted in its wave to a `DeliveryServicePartner`, starts out for delivery, records one attempt per package and completes (or is closed with packages never attempted, `CLOSED`, ADR 0021); the wave completes with its last route. A route planned without a partner is `UNASSIGNED` and cannot start yet ([ADR 0025](docs/adr/0025-route-offers-and-the-cascade.md)).
 - **Partners**: deactivating a partner releases its `PLANNED` routes (`RELEASED`, `RouteReleased`): their packages go back to the wave's planning pool, or, once the wave is dispatched, onto the next wave; routes already `OUT_FOR_DELIVERY` run on. A route whose row another writer held is released by the heal loop within a minute ([ADR 0022](docs/adr/0022-partner-deactivation-releases-planned-routes.md)).
 - **Attempts**: `PackageAttemptHistory` counts failures per tracking number; the third failure publishes `PackageReturnInitiated`, a package with no eligible wave publishes `PackageInductionDeferred`.
 

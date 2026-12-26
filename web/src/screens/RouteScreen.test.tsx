@@ -44,6 +44,13 @@ describe("RouteScreen", () => {
     expect(screen.getByText("2026-10-24 13:00:00Z")).toBeInTheDocument();
   });
 
+  it("shows an unassigned route without a partner", async () => {
+    mockApi({ "GET /routes/route-3": json(route({ routeId: "route-3", state: "UNASSIGNED", dspId: undefined, attempts: [] })) });
+    renderAt("/routes/route-3");
+    expect(await screen.findByText("UNASSIGNED")).toBeInTheDocument();
+    expect(screen.getByText("Partner").nextElementSibling).toHaveTextContent("—");
+  });
+
   it("renders the not-found problem of an unknown route", async () => {
     mockApi({ "GET /routes/route-9": problem(404, "not-found", "Resource not found", "route route-9 does not exist") });
     renderAt("/routes/route-9");

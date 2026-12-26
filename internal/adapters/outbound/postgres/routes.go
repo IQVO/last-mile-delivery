@@ -24,7 +24,7 @@ func (r *RouteRepository) Get(ctx context.Context, id route.ID) (*route.Route, e
 	q := queryFor(ctx, r.pool)
 	var s route.Snapshot
 	var rid, waveID, dsp, state string
-	err := q.QueryRow(ctx, `SELECT route_id, wave_id, dsp_id, station_node_id, state, version FROM routes WHERE route_id = $1`, string(id)).
+	err := q.QueryRow(ctx, `SELECT route_id, wave_id, COALESCE(dsp_id, ''), station_node_id, state, version FROM routes WHERE route_id = $1`, string(id)).
 		Scan(&rid, &waveID, &dsp, &s.StationNodeID, &state, &s.Version)
 	if err != nil {
 		return nil, missOr(err)
@@ -193,7 +193,7 @@ func (r *RouteRepository) Save(ctx context.Context, rt *route.Route) error {
 
 func insertRoute(ctx context.Context, q querier, s route.Snapshot) error {
 	_, err := q.Exec(ctx, `INSERT INTO routes (route_id, wave_id, dsp_id, station_node_id, state, version) VALUES ($1, $2, $3, $4, $5, $6)`,
-		string(s.ID), string(s.WaveID), string(s.DSPID), s.StationNodeID, string(s.State), s.Version)
+		string(s.ID), string(s.WaveID), nullable(string(s.DSPID)), s.StationNodeID, string(s.State), s.Version)
 	if isUniqueViolation(err) {
 		return ports.ErrConcurrentUpdate
 	}

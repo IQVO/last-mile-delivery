@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"context"
+	"errors"
 
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
@@ -76,8 +77,31 @@ func processTraced(ctx context.Context, fallbackTopic string, msg kafkago.Messag
 
 	err := handle(ctx)
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		text := errText(err)
+		span.RecordError(errors.New(text))
+		span.SetStatus(codes.Error, text)
+		return &spanError{err: err, span: span.SpanContext()}
 	}
-	return err
+	return nil
+}
+
+// spanError carries the consumer span of a failed attempt back to the run
+// loop, so the loop's log lines and the dead letter it publishes stay in the
+// message's trace.
+type spanError struct {
+	err  error
+	span trace.SpanContext
+}
+
+func (e *spanError) Error() string { return e.err.Error() }
+
+func (e *spanError) Unwrap() error { return e.err }
+
+// withSpanOf puts the consumer span carried by err, if any, on ctx.
+func withSpanOf(ctx context.Context, err error) context.Context {
+	var failed *spanError
+	if errors.As(err, &failed) {
+		return trace.ContextWithSpanContext(ctx, failed.span)
+	}
+	return ctx
 }

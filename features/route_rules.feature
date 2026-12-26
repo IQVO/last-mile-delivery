@@ -36,6 +36,51 @@ Feature: Route rules taken from the documentation
     And the response field "stopCount" is "3"
     And the response field "state" is "PLANNED"
 
+  # --- Route offers (ADR 0025): a route may be planned without a partner ---
+
+  Scenario: A route planned without a partner is UNASSIGNED and announces nothing
+    Given the package "TRK-1" arrives at the station
+    And induction of wave "wave-1" is closed
+    When the client posts to "/routes" with a fresh key and body:
+      """
+      {"waveId":"wave-1","stops":[{"stopNo":1,"trackingNumbers":["TRK-1"]}]}
+      """
+    Then the response is 201
+    And the response field "state" is "UNASSIGNED"
+    And the response has no field "dspId"
+    And exactly 0 "RoutePlanned" events were published
+    And route "route-1" is "UNASSIGNED"
+
+  Scenario: An unassigned route holds its packages and cannot start
+    Given the package "TRK-1" arrives at the station
+    And induction of wave "wave-1" is closed
+    And the client posts to "/routes" with a fresh key and body:
+      """
+      {"waveId":"wave-1","stops":[{"stopNo":1,"trackingNumbers":["TRK-1"]}]}
+      """
+    When the client posts to "/routes" with a fresh key and body:
+      """
+      {"waveId":"wave-1","dspId":"dsp-1","stops":[{"stopNo":1,"trackingNumbers":["TRK-1"]}]}
+      """
+    Then the response problem is "package-already-routed"
+    When the client posts to "/waves/wave-1/dispatches" with a fresh key
+    And the client posts to "/routes/route-1/starts" with a fresh key
+    Then the response is 409
+    And the response problem is "illegal-transition"
+    And wave "wave-1" is "DISPATCHED"
+
+  Scenario: Naming the partner while planning still gives a PLANNED route
+    Given the package "TRK-1" arrives at the station
+    And induction of wave "wave-1" is closed
+    When the client posts to "/routes" with a fresh key and body:
+      """
+      {"waveId":"wave-1","dspId":"dsp-1","stops":[{"stopNo":1,"trackingNumbers":["TRK-1"]}]}
+      """
+    Then the response is 201
+    And the response field "state" is "PLANNED"
+    And the response field "dspId" is "dsp-1"
+    And exactly 1 "RoutePlanned" event was published
+
   # --- PlanRoute: what a route may hold (ADR 0002, A12) ---
 
   Scenario: A route is planned only once the wave's induction is closed

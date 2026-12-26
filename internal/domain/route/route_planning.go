@@ -36,9 +36,48 @@ func checkStops(stops []Stop) error {
 	return nil
 }
 
-func checkPlanning(stops []Stop, pl Planning) error {
+// PlanUnassigned creates an UNASSIGNED route at version 1: no partner yet
+// (ADR 0025). The wave and stop rules are those of Plan; the partner rules are
+// checked when a partner is offered the route. pl.Partner is ignored. It raises
+// no event: RoutePlanned needs a partner.
+func PlanUnassigned(id ID, stops []Stop, pl Planning) (*Route, error) {
+	if !shared.ValidID(string(id)) || pl.Wave == nil {
+		return nil, shared.Invalid("routeId and the wave are required")
+	}
+	if err := checkStops(stops); err != nil {
+		return nil, shared.Invalid("%v", err)
+	}
+	if err := checkWaveOpenForPlanning(pl); err != nil {
+		return nil, err
+	}
+	if err := checkAllStopPackages(stops, pl); err != nil {
+		return nil, err
+	}
+	return &Route{
+		id: id, waveID: pl.Wave.ID(), station: pl.Wave.StationNodeID(),
+		state: StateUnassigned, stops: cloneStops(stops), version: 1,
+	}, nil
+}
+
+func checkWaveOpenForPlanning(pl Planning) error {
 	if pl.Wave.State() != wave.StateInductionClosed {
 		return fmt.Errorf("%w: PlanRoute needs wave %s INDUCTION_CLOSED but it is %s", shared.ErrIllegalTransition, pl.Wave.ID(), pl.Wave.State())
+	}
+	return nil
+}
+
+func checkAllStopPackages(stops []Stop, pl Planning) error {
+	for _, s := range stops {
+		if err := checkStopPackages(s, pl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkPlanning(stops []Stop, pl Planning) error {
+	if err := checkWaveOpenForPlanning(pl); err != nil {
+		return err
 	}
 	if !pl.Partner.Active() {
 		return fmt.Errorf("%w: %s", ErrPartnerInactive, pl.Partner.ID())
@@ -49,12 +88,7 @@ func checkPlanning(stops []Stop, pl Planning) error {
 	if len(stops) > pl.Partner.VanCapacity() {
 		return fmt.Errorf("%w: %d stops, van capacity %d", ErrRouteOverCapacity, len(stops), pl.Partner.VanCapacity())
 	}
-	for _, s := range stops {
-		if err := checkStopPackages(s, pl); err != nil {
-			return err
-		}
-	}
-	return nil
+	return checkAllStopPackages(stops, pl)
 }
 
 func checkStopPackages(s Stop, pl Planning) error {
