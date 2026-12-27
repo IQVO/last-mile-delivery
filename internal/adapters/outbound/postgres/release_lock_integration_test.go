@@ -74,7 +74,8 @@ func plannedRouteOfAnActivePartner(t *testing.T) (pgtest.Pool, usecases.Deps) {
 	t.Cleanup(pool.Close)
 	d := usecases.Deps{
 		Waves: postgres.NewWaveRepository(pool), Routes: postgres.NewRouteRepository(pool), Partners: postgres.NewPartnerRepository(pool),
-		Histories: postgres.NewHistoryRepository(pool), Outbox: postgres.NewOutbox(pool, &stubEncoder{}), UoW: postgres.NewUnitOfWork(pool),
+		Histories: postgres.NewHistoryRepository(pool), PackageStops: postgres.NewPackageStopRepository(pool),
+		Holds: postgres.NewHoldRepository(pool), Outbox: postgres.NewOutbox(pool, &stubEncoder{}), UoW: postgres.NewUnitOfWork(pool),
 		Clock: system.Clock{}, IDs: system.IDs{},
 	}
 	w := repocontract.NewWave(t, "wave-1", "node-ds-01", "2026-10-24", 2)

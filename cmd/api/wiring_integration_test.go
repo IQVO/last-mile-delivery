@@ -52,7 +52,7 @@ func getJSON(t *testing.T, url string) (int, map[string]any) {
 // down. It runs last in the binary because it kills the broker.
 func TestRunBootsTheRealServiceAndReportsADeadBroker(t *testing.T) {
 	brokers := kafkatest.Brokers(t)
-	for _, topic := range []string{inboundkafka.LinehaulTopic, inboundkafka.TopologyTopic, inboundkafka.ShippingTopic, outboundkafka.EventsTopic, outboundkafka.AnalyticsTopic} {
+	for _, topic := range []string{inboundkafka.LinehaulTopic, inboundkafka.TopologyTopic, inboundkafka.ShippingTopic, inboundkafka.OrderingTopic, outboundkafka.EventsTopic, outboundkafka.AnalyticsTopic} {
 		kafkatest.CreateTopic(t, topic)
 	}
 	dbURL := pgtest.URL(t)
@@ -63,7 +63,7 @@ func TestRunBootsTheRealServiceAndReportsADeadBroker(t *testing.T) {
 	t.Setenv("SHUTDOWN_DRAIN_DELAY", "20s")
 	t.Setenv("OUTBOX_RELAY_INTERVAL", "50ms")
 	t.Setenv("LOG_LEVEL", "warn")
-	for _, env := range []string{linehaulGroupEnv, topologyGroupEnv, shippingGroupEnv} {
+	for _, env := range []string{linehaulGroupEnv, topologyGroupEnv, shippingGroupEnv, orderingGroupEnv} {
 		t.Setenv(env, "g-"+uuid.NewString())
 	}
 
