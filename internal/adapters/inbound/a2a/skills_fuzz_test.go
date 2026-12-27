@@ -31,7 +31,7 @@ func fzDeps(tb testing.TB) Deps {
 	store := memory.NewStore()
 	d := usecases.Deps{
 		Waves: store.Waves(), Routes: store.Routes(), Partners: store.Partners(), Histories: store.Histories(), Stations: store.Stations(),
-		ServiceAreas: store.ServiceAreas(), PackageStops: store.PackageStops(), DeliveryPoints: store.DeliveryPoints(), Inbound: store.Inbound(), Inbox: store.Inbox(),
+		ServiceAreas: store.ServiceAreas(), PackageStops: store.PackageStops(), DeliveryPoints: store.DeliveryPoints(), Inbound: store.Inbound(), Holds: store.Holds(), Inbox: store.Inbox(),
 		Outbox: store.Outbox(), UoW: store.UnitOfWork(), Clock: memory.NewClock(fzT0), IDs: &memory.SequentialIDs{},
 	}
 	ctx := context.Background()

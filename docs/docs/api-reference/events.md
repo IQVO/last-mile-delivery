@@ -20,6 +20,7 @@ Source: `apis/asyncapi.yaml` (channels `lastMileEvents`, `lastMileAnalytics`, `l
 | `linehaulEvents` | `retailnetwork.linehaul-transportation.events` | consume | `receiveLoadArrived` |
 | `nodeTopologyEvents` | `retailnetwork.node-topology.events` | consume | `receiveNodeTopologyEvents` |
 | `shippingEvents` | `retailnetwork.shipping-and-tracking.events` | consume | `receiveLabelIssued` |
+| `customerOrderingEvents` | `retailnetwork.customer-ordering.events` | consume | `receiveDeliveryChangeRequested` |
 
 ## Published
 
@@ -39,12 +40,14 @@ Source: `apis/asyncapi.yaml` (channels `lastMileEvents`, `lastMileAnalytics`, `l
 | `RouteOfferDeclined` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined` | `...last-mile-delivery.events` | `routeId` |
 | `RouteOfferExpired` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired` | `...last-mile-delivery.events` | `routeId` |
 | `RouteUncovered` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered` | `...last-mile-delivery.events` | `routeId` |
+| `DeliveryHoldAccepted` | `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted` | `...last-mile-delivery.events` | `assignmentId` |
+| `DeliveryHoldRefused` | `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldRefused` | `...last-mile-delivery.events` | `assignmentId` |
 | `PackageInductionDeferred` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | `...last-mile-delivery.events` | tracking number |
 | `PackageReturnInitiated` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | `...last-mile-delivery.events` | tracking number |
 | `DeliveryPointFlagged` | `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` | `...last-mile-delivery.events` | the profile's `stopKey` |
 | `RoutePlanned` | `com.retailnetwork.logistics.last-mile-delivery.route.RoutePlanned` | `...last-mile-delivery.analytics` **only** | `routeId` |
 
-Seventeen events travel on the events topic and `RoutePlanned` only on the analytics topic. Producer guarantees: written in the aggregate's transaction (transactional outbox), published at least once with a stable CloudEvents `id`, ordered per key, acks=all.
+Nineteen events travel on the events topic and `RoutePlanned` only on the analytics topic. Producer guarantees: written in the aggregate's transaction (transactional outbox), published at least once with a stable CloudEvents `id`, ordered per key, acks=all.
 
 ## Consumed
 
@@ -54,6 +57,7 @@ Seventeen events travel on the events topic and `RoutePlanned` only on the analy
 | `node-topology` | `com.retailnetwork.logistics.node-topology.node.NodeRegistered` | `retailnetwork.node-topology.events` |
 | `node-topology` | `com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned` | `retailnetwork.node-topology.events` |
 | `shipping-and-tracking` | `com.retailnetwork.logistics.shipping-and-tracking.label.LabelIssued` | `retailnetwork.shipping-and-tracking.events` |
+| `customer-ordering` | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRequested` | `retailnetwork.customer-ordering.events` |
 
 ## Rules for changing the catalogue
 

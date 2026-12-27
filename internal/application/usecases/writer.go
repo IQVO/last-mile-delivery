@@ -27,6 +27,8 @@ type Deps struct {
 	Routes    ports.RouteRepository
 	Partners  ports.PartnerRepository
 	Histories ports.HistoryRepository
+	// Holds is the delivery holds of the assignments (ADR 0026).
+	Holds ports.HoldRepository
 	// DeliveryPoints holds the DeliveryPointProfile of every address stop (ADR 0014).
 	DeliveryPoints ports.DeliveryPointRepository
 	Stations       ports.StationRepository

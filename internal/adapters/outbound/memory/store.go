@@ -21,6 +21,7 @@ import (
 	"github.com/claudioed/last-mile-delivery/internal/application/views"
 	"github.com/claudioed/last-mile-delivery/internal/domain/deliverypoint"
 	"github.com/claudioed/last-mile-delivery/internal/domain/history"
+	"github.com/claudioed/last-mile-delivery/internal/domain/hold"
 	"github.com/claudioed/last-mile-delivery/internal/domain/partner"
 	"github.com/claudioed/last-mile-delivery/internal/domain/route"
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
@@ -42,6 +43,7 @@ type state struct {
 	stops     map[string]views.PackageStop
 	inbound   map[inboundKey]views.InboundPackage
 	inbox     map[string]string
+	holds     map[string]hold.Hold
 	outbox    []shared.Event
 }
 
@@ -49,7 +51,7 @@ func newState() state {
 	return state{
 		waves: map[wave.ID]wave.Snapshot{}, routes: map[route.ID]route.Snapshot{}, partners: map[partner.ID]partner.Snapshot{},
 		histories: map[string]history.Snapshot{}, points: map[string]deliverypoint.Snapshot{}, stations: map[string]views.Station{}, areas: map[string]views.ServiceArea{},
-		stops: map[string]views.PackageStop{}, inbound: map[inboundKey]views.InboundPackage{}, inbox: map[string]string{},
+		stops: map[string]views.PackageStop{}, inbound: map[inboundKey]views.InboundPackage{}, inbox: map[string]string{}, holds: map[string]hold.Hold{},
 	}
 }
 
@@ -65,7 +67,7 @@ func (st state) clone() state {
 	return state{
 		waves: cloneMap(st.waves), routes: cloneMap(st.routes), partners: cloneMap(st.partners), histories: cloneMap(st.histories), points: cloneMap(st.points),
 		stations: cloneMap(st.stations), areas: cloneMap(st.areas), stops: cloneMap(st.stops), inbound: cloneMap(st.inbound),
-		inbox: cloneMap(st.inbox), outbox: append([]shared.Event(nil), st.outbox...),
+		inbox: cloneMap(st.inbox), holds: cloneMap(st.holds), outbox: append([]shared.Event(nil), st.outbox...),
 	}
 }
 

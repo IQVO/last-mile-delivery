@@ -19,6 +19,7 @@ const (
 	LinehaulTopic = "retailnetwork.linehaul-transportation.events"
 	TopologyTopic = "retailnetwork.node-topology.events"
 	ShippingTopic = "retailnetwork.shipping-and-tracking.events"
+	OrderingTopic = "retailnetwork.customer-ordering.events"
 )
 
 // errBadPayload marks a CloudEvent whose `data` cannot be decoded: a

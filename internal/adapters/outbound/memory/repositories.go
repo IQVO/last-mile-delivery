@@ -193,11 +193,11 @@ func (r *HistoryRepository) Get(ctx context.Context, trackingNumber string) (*hi
 }
 
 // ListWaiting returns the AT_STATION histories of the station, oldest first.
-func (r *HistoryRepository) ListWaiting(ctx context.Context, station string, limit int) ([]*history.History, error) {
+func (r *HistoryRepository) ListWaiting(ctx context.Context, station, latestServiceDate string, limit int) ([]*history.History, error) {
 	defer r.s.enter(ctx)()
 	var snaps []history.Snapshot
 	for _, s := range r.s.st.histories {
-		if s.StationNodeID == station && s.Status == history.StatusAtStation {
+		if s.StationNodeID == station && s.Status == history.StatusAtStation && r.s.st.notBefore(s.TrackingNumber, r.s.st.assignmentOf(s)) <= latestServiceDate {
 			snaps = append(snaps, s)
 		}
 	}

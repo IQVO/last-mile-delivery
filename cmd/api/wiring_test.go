@@ -21,11 +21,12 @@ func TestBuildServerWiresEveryUseCase(t *testing.T) {
 	}
 }
 
-func TestConsumerSpecsBuildTheThreeConsumersOnTheirTopics(t *testing.T) {
+func TestConsumerSpecsBuildTheFourConsumersOnTheirTopics(t *testing.T) {
 	want := map[string]string{
-		"linehaul":      "retailnetwork.linehaul-transportation.events",
-		"node-topology": "retailnetwork.node-topology.events",
-		"shipping":      "retailnetwork.shipping-and-tracking.events",
+		"linehaul":          "retailnetwork.linehaul-transportation.events",
+		"node-topology":     "retailnetwork.node-topology.events",
+		"shipping":          "retailnetwork.shipping-and-tracking.events",
+		"customer-ordering": "retailnetwork.customer-ordering.events",
 	}
 	specs := consumerSpecs(postgresAdapters(nil))
 	if len(specs) != len(want) {

@@ -17,6 +17,7 @@ data:
   LINEHAUL_CONSUMER_GROUP: {{ .Values.config.linehaulConsumerGroup | quote }}
   NODE_TOPOLOGY_CONSUMER_GROUP: {{ .Values.config.nodeTopologyConsumerGroup | quote }}
   SHIPPING_CONSUMER_GROUP: {{ .Values.config.shippingConsumerGroup | quote }}
+  CUSTOMER_ORDERING_CONSUMER_GROUP: {{ .Values.config.customerOrderingConsumerGroup | quote }}
   {{- with .Values.config.outboxRelayInterval }}
   OUTBOX_RELAY_INTERVAL: {{ . | quote }}
   {{- end }}

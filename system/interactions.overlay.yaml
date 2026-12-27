@@ -378,6 +378,21 @@ subscriptions:
       useCases: [ApplyLabelIssued]
       purpose: Keep the PackageStopView (stopKey, destination postal prefix, assignmentId per tracking number) so induction can group packages into stops.
 
+  - id: consume-customer-ordering-receive-delivery-change-requested
+    operation:
+      asset: customer-ordering/asyncapi
+      id: publishCustomerOrderingEvents
+      consumerOperation: receiveDeliveryChangeRequested
+      event:
+        channel: retailnetwork.customer-ordering.events
+        types:
+          - com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRequested
+    business:
+      capability: wave.induction
+      process: delivery-hold
+      useCases: [HoldDelivery]
+      purpose: Hold the packages of a shipment group until the requested date while none has reached the station, and answer with DeliveryHoldAccepted or DeliveryHoldRefused.
+
 declaredNotRaised:
   - channel: retailnetwork.last-mile-delivery.events
     type: com.retailnetwork.logistics.last-mile-delivery.route.PackagePickupOut

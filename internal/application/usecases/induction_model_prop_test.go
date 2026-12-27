@@ -270,7 +270,7 @@ func newSMHarness(cov *modelCoverage) *smHarness {
 	h := &smHarness{cov: cov, store: store, clock: clock, model: &smModel{pkgs: map[string]*smPackage{}, labels: map[string]smLabel{}, seen: map[string]bool{}}}
 	h.deps = usecases.Deps{
 		Waves: store.Waves(), Routes: store.Routes(), Partners: store.Partners(), Histories: store.Histories(),
-		Stations: store.Stations(), ServiceAreas: store.ServiceAreas(), PackageStops: store.PackageStops(), DeliveryPoints: store.DeliveryPoints(), Inbound: store.Inbound(),
+		Stations: store.Stations(), ServiceAreas: store.ServiceAreas(), PackageStops: store.PackageStops(), DeliveryPoints: store.DeliveryPoints(), Inbound: store.Inbound(), Holds: store.Holds(),
 		Inbox: store.Inbox(), Outbox: store.Outbox(), UoW: store.UnitOfWork(), Clock: clock, IDs: &memory.SequentialIDs{},
 	}
 	if err := h.deps.Stations.Save(context.Background(), views.Station{NodeID: smStation, NodeType: views.DeliveryStation, RegionID: "region-se", Timezone: "America/Sao_Paulo"}); err != nil {

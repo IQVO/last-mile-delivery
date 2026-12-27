@@ -102,14 +102,15 @@ KAFKA_BROKERS (outbox relay, consumers, /readyz). No default broker.
 {{- end -}}
 
 {{/*
-The three consumers always run, each under a STABLE consumer group id that must
+The four consumers always run, each under a STABLE consumer group id that must
 come from values (cmd/api exits at boot without LINEHAUL_CONSUMER_GROUP,
-NODE_TOPOLOGY_CONSUMER_GROUP and SHIPPING_CONSUMER_GROUP). A stable id is what
+NODE_TOPOLOGY_CONSUMER_GROUP, SHIPPING_CONSUMER_GROUP and
+CUSTOMER_ORDERING_CONSUMER_GROUP). A stable id is what
 lets a rescheduled pod resume from its committed offsets; it is never the pod
 name.
 */}}
 {{- define "last-mile-delivery.requireConsumerGroups" -}}
-{{- range $c := list (dict "key" "linehaulConsumerGroup" "env" "LINEHAUL_CONSUMER_GROUP") (dict "key" "nodeTopologyConsumerGroup" "env" "NODE_TOPOLOGY_CONSUMER_GROUP") (dict "key" "shippingConsumerGroup" "env" "SHIPPING_CONSUMER_GROUP") -}}
+{{- range $c := list (dict "key" "linehaulConsumerGroup" "env" "LINEHAUL_CONSUMER_GROUP") (dict "key" "nodeTopologyConsumerGroup" "env" "NODE_TOPOLOGY_CONSUMER_GROUP") (dict "key" "shippingConsumerGroup" "env" "SHIPPING_CONSUMER_GROUP") (dict "key" "customerOrderingConsumerGroup" "env" "CUSTOMER_ORDERING_CONSUMER_GROUP") -}}
 {{- $v := toString (default "" (index $.Values.config $c.key)) | trim -}}
 {{- if not $v -}}
 {{- fail (printf "config.%s is required (%s): the consumer always runs on real Kafka and cmd/api exits at boot without a group. Use a STABLE, service-prefixed id, never the pod name." $c.key $c.env) -}}

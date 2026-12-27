@@ -27,6 +27,7 @@ type Fixture struct {
 	PackageStops   ports.PackageStopRepository
 	Inbound        ports.InboundPackageRepository
 	Inbox          ports.Inbox
+	Holds          ports.HoldRepository
 	Outbox         ports.EventOutbox
 	UoW            ports.UnitOfWork
 	// OutboxCount returns how many events are stored in the outbox. Nil skips
@@ -57,6 +58,7 @@ func Run(t *testing.T, factory Factory) {
 		{"DeliveryPoint", deliveryPointCases},
 		{"ReadModels", readModelCases},
 		{"Inbox", inboxCases},
+		{"Holds", holdCases},
 		{"UnitOfWork", unitOfWorkCases},
 	}
 	for _, g := range groups {

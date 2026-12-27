@@ -57,6 +57,9 @@ func acknowledgedTypes() map[string]bool {
 		cloudevents.Type(entityRoute, "RouteOfferDeclined"): true,
 		cloudevents.Type(entityRoute, "RouteOfferExpired"):  true,
 		cloudevents.Type(entityRoute, "RouteUncovered"):     true,
+		// Delivery holds (ADR 0026): no report counts them.
+		cloudevents.Type("deliveryhold", "DeliveryHoldAccepted"): true,
+		cloudevents.Type("deliveryhold", "DeliveryHoldRefused"):  true,
 	}
 }
 

@@ -24,6 +24,7 @@ const (
 	linehaulGroupEnv = "LINEHAUL_CONSUMER_GROUP"
 	topologyGroupEnv = "NODE_TOPOLOGY_CONSUMER_GROUP"
 	shippingGroupEnv = "SHIPPING_CONSUMER_GROUP"
+	orderingGroupEnv = "CUSTOMER_ORDERING_CONSUMER_GROUP"
 )
 
 // runtimeEnv is the validated environment the service boots with.
@@ -42,7 +43,7 @@ func loadRuntime(env func(string) string) (runtimeEnv, error) {
 	if len(rt.brokers) == 0 {
 		return runtimeEnv{}, errMissingBrokers
 	}
-	for _, name := range []string{linehaulGroupEnv, topologyGroupEnv, shippingGroupEnv} {
+	for _, name := range []string{linehaulGroupEnv, topologyGroupEnv, shippingGroupEnv, orderingGroupEnv} {
 		group := strings.TrimSpace(env(name))
 		if group == "" {
 			return runtimeEnv{}, fmt.Errorf("%s is required: the consumer always runs on real Kafka", name)

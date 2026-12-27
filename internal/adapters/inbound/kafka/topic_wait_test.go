@@ -222,6 +222,7 @@ func everyConstructor() []constructed {
 		NewLinehaulConsumer(b, "g", nil, nil),
 		NewTopologyConsumer(b, "g", nil, nil, nil),
 		NewShippingConsumer(b, "g", nil, nil),
+		NewOrderingConsumer(b, "g", nil, nil),
 	} {
 		out = append(out, constructed{c.Name, c, &c.wait, func() bool { return c.Reader != nil || c.lazy.built != nil }, []string{c.Topic}})
 	}

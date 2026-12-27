@@ -66,6 +66,8 @@ type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted st
 type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted stream: events
+type: com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldRefused stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated stream: events
 type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged stream: events
@@ -90,6 +92,8 @@ type: com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.Delive
 | `RouteOfferDeclined` | `routeId` | DeclineOffer is saved (ADR 0025) | `{routeId, offerId, dspId, at}` |
 | `RouteOfferExpired` | `routeId` | the offer sweep lapses the open offer (ADR 0025) | `{routeId, offerId, dspId, at}` |
 | `RouteUncovered` | `routeId` | no candidate is left or the delivery window ended (ADR 0025) | `{routeId, waveId, stationNodeId, trackingNumbers, reason, uncoveredAt}` |
+| `DeliveryHoldAccepted` | `assignmentId` | a requested hold is accepted (ADR 0026) | `{changeId, orderId, groupNo, assignmentId, notBeforeDate}` |
+| `DeliveryHoldRefused` | `assignmentId` | a requested hold is refused (ADR 0026) | `{changeId, orderId, groupNo, assignmentId, notBeforeDate, reason}` |
 | `PackageInductionDeferred` | `trackingNumber` | no wave accepts a package that is at the station | `{trackingNumber, assignmentId?}` |
 | `PackageReturnInitiated` | `trackingNumber` | the third failed attempt of a package | `{trackingNumber}` |
 | `DeliveryPointFlagged` | `stopKey` | RecordAttempt leaves a delivery point with two open counted failures and packages not told yet (ADR 0014) | `{stopKey, reason, failures, trackingNumbers, flaggedAt}` |

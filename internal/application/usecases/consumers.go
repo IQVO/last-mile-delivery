@@ -49,25 +49,39 @@ func (uc *InductOnArrival) Execute(ctx context.Context, cmd LoadArrivedCommand) 
 		if at.IsZero() {
 			at = uc.now()
 		}
-		var events []shared.Event
-		for _, tn := range cmd.TrackingNumbers {
-			if !shared.ValidID(tn) {
-				continue
-			}
-			if err := uc.Inbound.Save(ctx, views.InboundPackage{
-				LoadID: cmd.LoadID, TrackingNumber: tn, DepartureID: cmd.DepartureID, StationNodeID: cmd.DestinationNodeID, ArrivedAt: at.UTC(),
-			}); err != nil {
-				return struct{}{}, err
-			}
-			ev, err := uc.arrive(ctx, cmd.DestinationNodeID, tn, at)
-			if err != nil {
-				return struct{}{}, err
-			}
-			events = append(events, ev...)
+		events, err := uc.inductLoad(ctx, cmd, at)
+		if err != nil {
+			return struct{}{}, err
 		}
 		return struct{}{}, uc.publish(ctx, events)
 	})
 	return err
+}
+
+// inductLoad records and inducts every package of the load. The arrival lock
+// comes before the first history: no hold request may be answered between a
+// package's arrival and this commit (ADR 0026).
+func (w writer) inductLoad(ctx context.Context, cmd LoadArrivedCommand, at time.Time) ([]shared.Event, error) {
+	if err := w.Holds.LockArrival(ctx); err != nil {
+		return nil, err
+	}
+	var events []shared.Event
+	for _, tn := range cmd.TrackingNumbers {
+		if !shared.ValidID(tn) {
+			continue
+		}
+		if err := w.Inbound.Save(ctx, views.InboundPackage{
+			LoadID: cmd.LoadID, TrackingNumber: tn, DepartureID: cmd.DepartureID, StationNodeID: cmd.DestinationNodeID, ArrivedAt: at.UTC(),
+		}); err != nil {
+			return nil, err
+		}
+		ev, err := w.arrive(ctx, cmd.DestinationNodeID, tn, at)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, ev...)
+	}
+	return events, nil
 }
 
 // isStation applies ADR 0002 A8: the event's nodeType when present, else the

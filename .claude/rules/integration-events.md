@@ -68,6 +68,8 @@ structured content mode. This is a hard rule, not a preference:
 | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined` | events | routeId |
 | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired` | events | routeId |
 | `com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered` | events | routeId |
+| `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted` | events | assignmentId |
+| `com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldRefused` | events | assignmentId |
 | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | events | trackingNumber |
 | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | events | trackingNumber |
 
@@ -82,6 +84,7 @@ FULL `type`; unknown types and unknown fields are ignored.
 | `com.retailnetwork.logistics.node-topology.node.NodeRegistered` | `retailnetwork.node-topology.events` | `rm_stations` |
 | `com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned` | `retailnetwork.node-topology.events` | `rm_station_service_areas` |
 | `com.retailnetwork.logistics.shipping-and-tracking.label.LabelIssued` | `retailnetwork.shipping-and-tracking.events` | `rm_package_stops` |
+| `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRequested` | `retailnetwork.customer-ordering.events` | `delivery_holds` (ADR 0026) |
 
 The CloudEvents `id` is claimed in `processed_events` in the SAME transaction as
 the effect (`ports.Inbox`); a message that is not a CloudEvent or whose `data`
@@ -103,6 +106,6 @@ unknown-topic error: the relay retries it with the same id. The caller of
 ## Consumer group ids
 
 Each consumer's group id comes from a mandatory env var (`LINEHAUL_CONSUMER_GROUP`,
-`NODE_TOPOLOGY_CONSUMER_GROUP`, `SHIPPING_CONSUMER_GROUP`): a boot error naming it,
+`NODE_TOPOLOGY_CONSUMER_GROUP`, `SHIPPING_CONSUMER_GROUP`, `CUSTOMER_ORDERING_CONSUMER_GROUP`): a boot error naming it,
 never a string literal (`TestKafkaConsumerGroupNeverHardcodedInline`). The inbox
 table and dispatch rules of `.claude/rules/fleet/kafka-testing-and-consumers.md` apply.

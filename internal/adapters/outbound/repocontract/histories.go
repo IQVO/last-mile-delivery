@@ -72,7 +72,7 @@ func historyListWaiting(t *testing.T, f Fixture) {
 		{"none", "node-x", 10, []string{}},
 	}
 	for _, c := range cases {
-		got, err := f.Histories.ListWaiting(ctxb(), c.station, c.limit)
+		got, err := f.Histories.ListWaiting(ctxb(), c.station, "", c.limit)
 		noErr(t, err)
 		ids := make([]string, len(got))
 		for i, h := range got {
