@@ -35,7 +35,8 @@ type WaveRepository interface {
 	List(ctx context.Context, filter repository.WaveFilter) ([]*wave.DeliveryWave, error)
 	// Save persists the wave under the concurrency rule of the package
 	// comment. An adapter stores the inductions the wave holds that are not
-	// stored yet and never deletes one.
+	// stored yet and deletes the stored ones it no longer holds (withdrawn,
+	// ADR 0026).
 	Save(ctx context.Context, w *wave.DeliveryWave) error
 	// TryLock takes the wave's row lock for the current unit of work without
 	// waiting (FOR UPDATE SKIP LOCKED): false means another writer holds the
@@ -131,7 +132,8 @@ type HoldRepository interface {
 	Save(ctx context.Context, h hold.Hold) error
 	// LockArrival and LockRequest serialise arrivals against hold requests
 	// until the current unit of work ends: arrivals share the lock, a request
-	// takes it alone. It covers a package whose assignment is not known yet.
+	// (and a LabelIssued, which can apply a hold) takes it alone. It covers a
+	// package whose assignment is not known yet.
 	LockArrival(ctx context.Context) error
 	LockRequest(ctx context.Context) error
 }

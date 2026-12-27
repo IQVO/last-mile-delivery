@@ -37,12 +37,18 @@ date. So only a package that has not arrived can be held.
 8. **Ordering.** Arrivals take a shared transaction advisory lock and a hold request the exclusive one, so a request
    never misses an arrival that is committing. One lock, not one per assignment, because an arrival does not always
    know its assignment.
-9. A hold expires with its date. No release command, no un-induct.
+9. A hold expires with its date. No release command.
+10. **Late label.** A package that arrives before its `LabelIssued` is placed by tracking number only, so a hold that
+    names just the assignment does not match it yet. When the label is consumed, a held package inducted into an OPEN
+    wave dated before `notBeforeDate` is withdrawn from it and placed again (or waits `AT_STATION`, silently). This is
+    the only un-induct. It raises `DeliveryWaveCapacityChanged` when the stop becomes empty. `ApplyLabelIssued` takes the
+    exclusive lock of point 8, so an arrival in flight can not slip past the label.
 
 ## Consequences
 
 - A package that arrives first is refused.
-- If the request names no tracking number and the package's label never reaches this service before it arrives, the
-  package can not be matched and is inducted as usual, although the answer was accepted.
+- If the request names no tracking number and the package's label is consumed only after induction into that wave has
+  closed (or never), the package stays in the wave although the answer was accepted.
+- Every `LabelIssued` waits for in-flight arrivals, and arrivals wait while it is applied.
 - A package that arrives on or after its hold date behaves as before, deferral included.
 - Hold requests wait for in-flight arrival transactions, and arrivals wait while one request is answered.

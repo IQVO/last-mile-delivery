@@ -185,9 +185,17 @@ func (uc *ApplyLabelIssued) Execute(ctx context.Context, cmd LabelIssuedCommand)
 		if err != nil || !ok || !shared.ValidID(cmd.TrackingNumber) || !shared.ValidStopKey(cmd.StopKey) {
 			return struct{}{}, err
 		}
-		return struct{}{}, uc.PackageStops.Save(ctx, views.PackageStop{
+		// Alone against arrivals and hold requests: one of them in flight would
+		// not see this label, nor this label its history or hold (ADR 0026).
+		if err := uc.Holds.LockRequest(ctx); err != nil {
+			return struct{}{}, err
+		}
+		if err := uc.PackageStops.Save(ctx, views.PackageStop{
 			TrackingNumber: cmd.TrackingNumber, StopKey: cmd.StopKey, DestinationPostalPrefix: cmd.DestinationPostalPrefix, AssignmentID: cmd.AssignmentID,
-		})
+		}); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, uc.applyLateHold(ctx, cmd.TrackingNumber)
 	})
 	return err
 }

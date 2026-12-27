@@ -18,6 +18,29 @@ var waveCases = []named{
 	{"every later save stores the new inductions and the new state", waveUpdates},
 	{"list filters by station, date, state and cutoff, ordered by cutoff then id", waveList},
 	{"try-lock and lock take a free wave and miss an unknown one", waveLocks},
+	{"a save deletes a withdrawn induction and still appends after it", waveWithdrawal},
+}
+
+func waveWithdrawal(t *testing.T, f Fixture) {
+	w := NewWave(t, wave1, station1, "2026-10-24", 2)
+	noErr(t, f.Waves.Save(ctxb(), w))
+	for _, tn := range []string{trk1, trk2} {
+		_, err := w.Induct(tn, stopKeyA, wave.KindDelivery, Now, Now)
+		noErr(t, err)
+		noErr(t, f.Waves.Save(ctxb(), w))
+	}
+	// The first one leaves, so the next append can not reuse a stored position.
+	_, err := w.Withdraw(trk1, Now)
+	noErr(t, err)
+	noErr(t, f.Waves.Save(ctxb(), w))
+	_, err = w.Induct(trk3, stopKeyA, wave.KindDelivery, Now, Now)
+	noErr(t, err)
+	noErr(t, f.Waves.Save(ctxb(), w))
+	got, err := f.Waves.Get(ctxb(), wave1)
+	noErr(t, err)
+	if !reflect.DeepEqual(got.Snapshot(), w.Snapshot()) {
+		t.Fatalf("snapshot = %+v, want %+v", got.Snapshot(), w.Snapshot())
+	}
 }
 
 // waveLocks proves the wave row locks of ADR 0022 inside a unit of work.

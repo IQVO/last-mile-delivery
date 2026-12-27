@@ -208,6 +208,60 @@ func (w writer) retryWaiting(ctx context.Context, h *history.History, at time.Ti
 	return events, nil
 }
 
+// applyLateHold applies a hold that only the label could match (ADR 0026): the
+// package arrived before its LabelIssued, so a wave dated before the hold date
+// may have taken it. While that wave is OPEN the package is withdrawn and
+// placed again; after induction closes it stays. The caller holds the request
+// lock, so no arrival is in flight.
+func (w writer) applyLateHold(ctx context.Context, trackingNumber string) error {
+	h, err := w.Histories.Get(ctx, trackingNumber)
+	hit, err := found(err)
+	// A waiting package needs nothing: every placement reads the hold.
+	if err != nil || !hit || h.Status() != history.StatusInducted {
+		return err
+	}
+	notBefore, err := w.notBefore(ctx, trackingNumber)
+	if err != nil || notBefore == "" {
+		return err
+	}
+	// Every OPEN wave of the station, in the one order of ADR 0022, before
+	// reading which of them has the package.
+	if err := w.Waves.LockOpen(ctx, h.StationNodeID(), time.Time{}); err != nil {
+		return err
+	}
+	waves, err := w.Waves.List(ctx, repository.WaveFilter{StationNodeID: h.StationNodeID(), State: wave.StateOpen})
+	if err != nil {
+		return err
+	}
+	for _, wv := range waves {
+		if wv.ServiceDate() < notBefore && wv.Has(trackingNumber) {
+			return w.moveOut(ctx, wv, trackingNumber)
+		}
+	}
+	return nil
+}
+
+// moveOut withdraws a package from the wave and places it again, under the
+// stop key its label gives.
+func (w writer) moveOut(ctx context.Context, wv *wave.DeliveryWave, trackingNumber string) error {
+	events, err := wv.Withdraw(trackingNumber, w.now())
+	if err != nil {
+		return err
+	}
+	if err := w.Waves.Save(ctx, wv); err != nil {
+		return err
+	}
+	stopKey, _, err := w.stopInfo(ctx, trackingNumber)
+	if err != nil {
+		return err
+	}
+	more, err := w.reinduct(ctx, wv.StationNodeID(), trackingNumber, stopKey)
+	if err != nil {
+		return err
+	}
+	return w.publish(ctx, append(events, more...))
+}
+
 // sweepWaiting inducts the packages that wait at the station (policy
 // InductDeferredOnSchedule), oldest first, at most SweepLimit.
 func (w writer) sweepWaiting(ctx context.Context, station string) ([]shared.Event, error) {
