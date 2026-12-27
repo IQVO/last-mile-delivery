@@ -49,6 +49,9 @@ type Deps struct {
 	// AreaMetrics counts the packages the carrier-area exclusion refused
 	// (ADR 0015); nil records nothing.
 	AreaMetrics ports.AreaMetrics
+	// OfferMetrics records how route offers end (ADR 0025); nil records
+	// nothing.
+	OfferMetrics ports.OfferMetrics
 }
 
 // metrics returns the configured AttemptMetrics or a no-op.

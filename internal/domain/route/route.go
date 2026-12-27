@@ -147,6 +147,9 @@ type Route struct {
 	candidates []partner.ID
 	offerTTL   time.Duration
 	offers     []Offer
+	// plannedAt is when a route without a partner was planned; zero otherwise
+	// and on rows older than migration 0014.
+	plannedAt time.Time
 }
 
 // Snapshot is the persisted form of a route. Restore validates it.
@@ -162,6 +165,7 @@ type Snapshot struct {
 	Candidates    []partner.ID
 	OfferTTL      time.Duration
 	Offers        []Offer
+	PlannedAt     time.Time
 }
 
 // Planning is what Plan reads of the other aggregates and of the station: the
@@ -171,6 +175,8 @@ type Planning struct {
 	Wave    *wave.DeliveryWave
 	Partner *partner.DeliveryServicePartner
 	Routed  map[string]bool
+	// At is the instant of planning, kept on an UNASSIGNED route.
+	At time.Time
 }
 
 // Plan creates a PLANNED route at version 1 and raises RoutePlanned.
@@ -302,6 +308,9 @@ func (r *Route) StationNodeID() string { return r.station }
 // State returns the lifecycle state.
 func (r *Route) State() State { return r.state }
 
+// PlannedAt returns when the route was planned without a partner, or zero.
+func (r *Route) PlannedAt() time.Time { return r.plannedAt }
+
 // Version returns the aggregate version.
 func (r *Route) Version() int64 { return r.version }
 
@@ -316,6 +325,6 @@ func (r *Route) Snapshot() Snapshot {
 	return Snapshot{
 		ID: r.id, WaveID: r.waveID, DSPID: r.dspID, StationNodeID: r.station, State: r.state, Stops: r.Stops(),
 		Attempts: r.Attempts(), Version: r.version,
-		Candidates: slices.Clone(r.candidates), OfferTTL: r.offerTTL, Offers: r.Offers(),
+		Candidates: slices.Clone(r.candidates), OfferTTL: r.offerTTL, Offers: r.Offers(), PlannedAt: r.plannedAt,
 	}
 }

@@ -51,7 +51,7 @@ func (uc *PlanRoute) Execute(ctx context.Context, cmd PlanRouteCommand) (views.R
 		for _, tn := range routed {
 			held[tn] = true
 		}
-		r, events, err := uc.plan(cmd, route.Planning{Wave: wv, Partner: p, Routed: held})
+		r, events, err := uc.plan(cmd, route.Planning{Wave: wv, Partner: p, Routed: held, At: uc.now()})
 		if err != nil {
 			return views.Route{}, err
 		}

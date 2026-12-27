@@ -263,6 +263,19 @@ type EtaMetrics interface {
 	EtaSkipped(ctx context.Context, reason string)
 }
 
+// OfferMetrics records how route offers end (ADR 0025), after the change is
+// committed. The implementation lives in internal/adapters/outbound/telemetry;
+// a nil Deps.OfferMetrics records nothing.
+type OfferMetrics interface {
+	// OfferClosed counts an offer that was accepted, declined or expired.
+	OfferClosed(ctx context.Context, outcome string)
+	// RouteUncovered counts a route nobody took, by reason.
+	RouteUncovered(ctx context.Context, reason string)
+	// PlanToAccept observes the time from planning a route without a partner to
+	// the acceptance of an offer of it.
+	PlanToAccept(ctx context.Context, d time.Duration)
+}
+
 // AreaMetrics counts what the carrier-area exclusion (ADR 0015) refused. The
 // implementation lives in internal/adapters/outbound/telemetry; a nil
 // Deps.AreaMetrics records nothing.

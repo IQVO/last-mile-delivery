@@ -3,7 +3,7 @@
 ## Status
 
 Proposed (2026-12-25). Extends ADR 0002 (a route may be planned without a partner) and ADR 0022.
-Delivered in steps; steps 1 to 3 are implemented (see Delivery).
+Delivered in steps; steps 1 to 4 are implemented (see Delivery).
 
 ## Context
 
@@ -35,6 +35,7 @@ and act. This context has no partner scorecard, and its cost declarations are pe
 | 1 | `UNASSIGNED` routes; migration 0011 (nullable `dsp_id`, `route_offers`, the two new states) | implemented |
 | 2 | offer, accept, decline; migration 0012 (candidates, TTL, offer order) | implemented |
 | 3 | expiry, `UNCOVERED`, sweep | implemented |
+| 4 | read-only offer panel in the console remote; offer metrics; migration 0014 (planning instant) | implemented |
 
 The sweep runs in `cmd/api` every 30 s over at most 100 routes, one transaction each, with no
 configuration. It expires an `OPEN` offer that is past `expiresAt`, past the delivery window or made

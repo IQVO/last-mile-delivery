@@ -3,6 +3,7 @@ package route
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
 	"github.com/claudioed/last-mile-delivery/internal/domain/wave"
@@ -56,6 +57,7 @@ func PlanUnassigned(id ID, stops []Stop, pl Planning) (*Route, error) {
 	return &Route{
 		id: id, waveID: pl.Wave.ID(), station: pl.Wave.StationNodeID(),
 		state: StateUnassigned, stops: cloneStops(stops), version: 1,
+		plannedAt: shared.UTC(pl.At).Truncate(time.Microsecond),
 	}, nil
 }
 

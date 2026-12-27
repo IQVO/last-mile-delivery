@@ -7,7 +7,7 @@ import { Facts, PageHeader, RouteStatePill, Stack } from "../components/layout";
 import { RequestView } from "../components/ProblemAlert";
 import { useRequest } from "../hooks/useRequest";
 import { idProblem, utcLabel } from "../lib";
-import type { Attempt, Route as DeliveryRoute, Stop } from "../types";
+import type { Attempt, Offer, Route as DeliveryRoute, Stop } from "../types";
 
 /** `routes`: a lookup by route id, then `routes/:routeId`. */
 export function RouteLookupScreen() {
@@ -72,6 +72,7 @@ function RouteBody({ route }: { route: DeliveryRoute }) {
           ]}
         />
       </Card>
+      <OfferPanel route={route} />
       <Card title="Stops">
         <StopsTable stops={route.stops} />
       </Card>
@@ -79,6 +80,46 @@ function RouteBody({ route }: { route: DeliveryRoute }) {
         {route.attempts.length === 0 ? "No delivery attempt recorded yet." : <AttemptsTable attempts={route.attempts} />}
       </Card>
     </>
+  );
+}
+
+/** The offer cascade of a route planned without a partner (ADR 0025).
+ *  Read-only: the offer id, the only handle to answer an offer, is not shown. */
+function OfferPanel({ route }: { route: DeliveryRoute }) {
+  const offers = route.offers ?? [];
+  if (offers.length === 0 && route.state !== "UNASSIGNED" && route.state !== "UNCOVERED") return null;
+  return (
+    <Card title="Offers">
+      <Stack gap={3}>
+        <span>{offerSummary(route.state, offers)}</span>
+        {offers.length > 0 && <OffersTable offers={offers} />}
+      </Stack>
+    </Card>
+  );
+}
+
+function offerSummary(state: DeliveryRoute["state"], offers: Offer[]): string {
+  if (state === "UNCOVERED") return "No partner took this route. Its packages are no longer held by it.";
+  const open = offers.find((o) => o.state === "OPEN");
+  if (open) return `Waiting for ${open.dspId} to answer until ${utcLabel(open.expiresAt)}.`;
+  const accepted = offers.find((o) => o.state === "ACCEPTED");
+  if (accepted) return `Accepted by ${accepted.dspId}.`;
+  return "Not offered to any partner yet.";
+}
+
+function OffersTable({ offers }: { offers: Offer[] }) {
+  return (
+    <DataTable
+      rowKey={(o) => o.offerId}
+      rows={offers}
+      columns={[
+        { key: "rank", header: "Rank", align: "right", render: (o) => String(o.rank) },
+        { key: "partner", header: "Offered to", render: (o) => o.dspId },
+        { key: "state", header: "Answer", render: (o) => o.state },
+        { key: "offered", header: "Offered", render: (o) => utcLabel(o.offeredAt) },
+        { key: "expires", header: "Expires", render: (o) => utcLabel(o.expiresAt) },
+      ]}
+    />
   );
 }
 

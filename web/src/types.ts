@@ -53,6 +53,18 @@ export interface Attempt {
   at: string;
 }
 
+export type OfferState = "OPEN" | "ACCEPTED" | "DECLINED" | "EXPIRED";
+
+/** One offer of a route to a partner (ADR 0025). */
+export interface Offer {
+  offerId: string;
+  dspId: string;
+  rank: number;
+  state: OfferState;
+  offeredAt: string;
+  expiresAt: string;
+}
+
 /** A route with its stops and attempts, as returned by GET /routes/{routeId}. */
 export interface Route {
   routeId: string;
@@ -64,4 +76,6 @@ export interface Route {
   stopCount: number;
   stops: Stop[];
   attempts: Attempt[];
+  /** Absent on a route never offered. */
+  offers?: Offer[];
 }

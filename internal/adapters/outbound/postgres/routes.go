@@ -27,9 +27,10 @@ func (r *RouteRepository) Get(ctx context.Context, id route.ID) (*route.Route, e
 	var rid, waveID, dsp, state string
 	var candidates []string
 	var ttlSeconds int64
-	err := q.QueryRow(ctx, `SELECT route_id, wave_id, COALESCE(dsp_id, ''), station_node_id, state, version, offer_candidates, COALESCE(offer_ttl_seconds, 0)
+	var plannedAt *time.Time
+	err := q.QueryRow(ctx, `SELECT route_id, wave_id, COALESCE(dsp_id, ''), station_node_id, state, version, offer_candidates, COALESCE(offer_ttl_seconds, 0), planned_at
 		FROM routes WHERE route_id = $1`, string(id)).
-		Scan(&rid, &waveID, &dsp, &s.StationNodeID, &state, &s.Version, &candidates, &ttlSeconds)
+		Scan(&rid, &waveID, &dsp, &s.StationNodeID, &state, &s.Version, &candidates, &ttlSeconds, &plannedAt)
 	if err != nil {
 		return nil, missOr(err)
 	}
@@ -44,6 +45,9 @@ func (r *RouteRepository) Get(ctx context.Context, id route.ID) (*route.Route, e
 		s.Candidates = append(s.Candidates, partner.ID(c))
 	}
 	s.OfferTTL = time.Duration(ttlSeconds) * time.Second
+	if plannedAt != nil {
+		s.PlannedAt = *plannedAt
+	}
 	if s.Offers, err = loadOffers(ctx, q, rid); err != nil {
 		return nil, err
 	}
@@ -216,9 +220,17 @@ func (r *RouteRepository) Save(ctx context.Context, rt *route.Route) error {
 	})
 }
 
+// plannedAt is null for a route that keeps no planning instant.
+func plannedAt(s route.Snapshot) *time.Time {
+	if s.PlannedAt.IsZero() {
+		return nil
+	}
+	return &s.PlannedAt
+}
+
 func insertRoute(ctx context.Context, q querier, s route.Snapshot) error {
-	_, err := q.Exec(ctx, `INSERT INTO routes (route_id, wave_id, dsp_id, station_node_id, state, version) VALUES ($1, $2, $3, $4, $5, $6)`,
-		string(s.ID), string(s.WaveID), nullable(string(s.DSPID)), s.StationNodeID, string(s.State), s.Version)
+	_, err := q.Exec(ctx, `INSERT INTO routes (route_id, wave_id, dsp_id, station_node_id, state, version, planned_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		string(s.ID), string(s.WaveID), nullable(string(s.DSPID)), s.StationNodeID, string(s.State), s.Version, plannedAt(s))
 	if isUniqueViolation(err) {
 		return ports.ErrConcurrentUpdate
 	}
