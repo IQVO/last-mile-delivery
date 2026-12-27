@@ -26,6 +26,7 @@ The three consumers are ON, each under its stable group:
   linehaul       group {{ .Values.config.linehaulConsumerGroup }}
   node-topology  group {{ .Values.config.nodeTopologyConsumerGroup }}
   shipping       group {{ .Values.config.shippingConsumerGroup }}
+  ordering       group {{ .Values.config.customerOrderingConsumerGroup }}
 {{- if .Values.analytics.enabled }}
 
 Analytics read side (ADR 0012): {{ include "last-mile-delivery.projectorFullname" . }} projects

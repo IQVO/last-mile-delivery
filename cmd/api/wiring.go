@@ -56,7 +56,7 @@ func postgresAdapters(pool *pgxpool.Pool) adapters {
 			Waves: postgres.NewWaveRepository(pool), Routes: postgres.NewRouteRepository(pool), Partners: postgres.NewPartnerRepository(pool),
 			Histories: postgres.NewHistoryRepository(pool), Stations: postgres.NewStationRepository(pool),
 			ServiceAreas: postgres.NewServiceAreaRepository(pool), PackageStops: postgres.NewPackageStopRepository(pool), DeliveryPoints: postgres.NewDeliveryPointRepository(pool),
-			Inbound: postgres.NewInboundPackageRepository(pool), Inbox: postgres.NewInbox(pool),
+			Inbound: postgres.NewInboundPackageRepository(pool), Holds: postgres.NewHoldRepository(pool), Inbox: postgres.NewInbox(pool),
 			Outbox: postgres.NewOutbox(pool, outboundkafka.NewEncoder()), UoW: postgres.NewUnitOfWork(pool),
 			Clock: system.Clock{}, IDs: system.IDs{},
 		},
@@ -109,6 +109,9 @@ func consumerSpecs(ad adapters) []consumerSpec {
 		}},
 		{"shipping", shippingGroupEnv, func(brokers []string, group string, logger *slog.Logger) *inboundkafka.Consumer {
 			return inboundkafka.NewShippingConsumer(brokers, group, usecases.NewApplyLabelIssued(d), logger)
+		}},
+		{"customer-ordering", orderingGroupEnv, func(brokers []string, group string, logger *slog.Logger) *inboundkafka.Consumer {
+			return inboundkafka.NewOrderingConsumer(brokers, group, usecases.NewHoldDelivery(d), logger)
 		}},
 	}
 }

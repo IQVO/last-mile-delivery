@@ -113,17 +113,18 @@ Specified in `apis/asyncapi.yaml`:
 
 | Topic | Direction | Messages |
 |---|---|---|
-| `retailnetwork.last-mile-delivery.events` | publishes (via the transactional outbox) | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `WaveCostDeclared`, `WaveEmissionDeclared`, `PackageOutForDelivery`, `PackagePickupOut`, `DeliveryAttempted`, `StopEtaWindowAssigned`, `PackageNotAttempted`, `RouteReleased`, `RouteOffered`, `RouteOfferAccepted`, `RouteOfferDeclined`, `RouteOfferExpired`, `RouteUncovered`, `PackageInductionDeferred`, `PackageReturnInitiated`, `DeliveryPointFlagged` |
+| `retailnetwork.last-mile-delivery.events` | publishes (via the transactional outbox) | `DeliveryWaveScheduled`, `DeliveryWaveCapacityChanged`, `DeliveryWaveCancelled`, `WaveCostDeclared`, `WaveEmissionDeclared`, `PackageOutForDelivery`, `PackagePickupOut`, `DeliveryAttempted`, `StopEtaWindowAssigned`, `PackageNotAttempted`, `RouteReleased`, `RouteOffered`, `RouteOfferAccepted`, `RouteOfferDeclined`, `RouteOfferExpired`, `RouteUncovered`, `PackageInductionDeferred`, `PackageReturnInitiated`, `DeliveryPointFlagged`, `DeliveryHoldAccepted`, `DeliveryHoldRefused` |
 | `retailnetwork.last-mile-delivery.analytics` | publishes (analytics-only) | `RoutePlanned` |
 | `retailnetwork.linehaul-transportation.events` | consumes | `LoadArrived` |
 | `retailnetwork.node-topology.events` | consumes | `NodeRegistered`, `ServiceAreaAssigned` |
 | `retailnetwork.shipping-and-tracking.events` | consumes | `LabelIssued` |
+| `retailnetwork.customer-ordering.events` | consumes | `DeliveryChangeRequested` |
 
 Consumption goes through the inbox table with retry and a `<topic>.dlq` per topic. `delivery-promise` and `order-sourcing` plan the last leg on `DeliveryWaveScheduled`; a wave with no remaining stops is no longer a candidate.
 
 ## Running it
 
-Runtime: Go, hexagonal, real PostgreSQL and Kafka only. Mandatory environment: `DATABASE_URL`, `KAFKA_BROKERS`, `LINEHAUL_CONSUMER_GROUP`, `NODE_TOPOLOGY_CONSUMER_GROUP`, `SHIPPING_CONSUMER_GROUP` (the process exits at boot naming the missing one).
+Runtime: Go, hexagonal, real PostgreSQL and Kafka only. Mandatory environment: `DATABASE_URL`, `KAFKA_BROKERS`, `LINEHAUL_CONSUMER_GROUP`, `NODE_TOPOLOGY_CONSUMER_GROUP`, `CUSTOMER_ORDERING_CONSUMER_GROUP`, `SHIPPING_CONSUMER_GROUP` (the process exits at boot naming the missing one).
 
 ```sh
 export DATABASE_URL="postgres://user:pass@localhost:5432/last_mile_delivery?sslmode=disable"
@@ -131,6 +132,7 @@ export KAFKA_BROKERS="localhost:9092"
 export LINEHAUL_CONSUMER_GROUP=last-mile-delivery-linehaul
 export NODE_TOPOLOGY_CONSUMER_GROUP=last-mile-delivery-node-topology
 export SHIPPING_CONSUMER_GROUP=last-mile-delivery-shipping
+export CUSTOMER_ORDERING_CONSUMER_GROUP=last-mile-delivery-customer-ordering
 go run ./cmd/api                   # migrations run at boot; REST on :8080
 ```
 
@@ -147,6 +149,7 @@ go run ./cmd/api                   # migrations run at boot; REST on :8080
 | `LINEHAUL_CONSUMER_GROUP` | **required** | Stable group id of the linehaul-transportation consumer |
 | `NODE_TOPOLOGY_CONSUMER_GROUP` | **required** | Stable group id of the node-topology consumer |
 | `SHIPPING_CONSUMER_GROUP` | **required** | Stable group id of the shipping-and-tracking consumer |
+| `CUSTOMER_ORDERING_CONSUMER_GROUP` | **required** | Stable group id of the customer-ordering consumer |
 | `OUTBOX_RELAY_INTERVAL` | `1s` | Relay poll interval |
 | `OUTBOX_MAX_ATTEMPTS` | `20` | Failures before the relay excludes a row (`0` = unlimited) |
 | `SHUTDOWN_DRAIN_DELAY` | `5s` | Wait after flipping `/readyz` before closing |
@@ -196,7 +199,7 @@ helm template r charts/last-mile-delivery -f charts/last-mile-delivery/ci/defaul
 ```
 
 - The chart refuses to render without `database.url` or `database.existingSecret` (`DATABASE_URL` always comes from a Secret; `database.migrationsExistingSecretKey` optionally names a direct connection for the migrations), `kafka.brokers`, and the three stable consumer groups `config.linehaulConsumerGroup`, `config.nodeTopologyConsumerGroup`, `config.shippingConsumerGroup` (service-prefixed, never the pod name). A `*_MODE` in `extraEnv` is refused: there is no mode switch.
-- The pod runs non-root with a read-only root filesystem, no privilege escalation, all capabilities dropped and the `RuntimeDefault` seccomp profile; probes are `/healthz` (startup, liveness) and `/readyz` (readiness). `terminationGracePeriodSeconds` (60) must cover `config.shutdownDrainDelay` + 50 s (HTTP 10 s, three consumers 10 s each, relay 10 s); the chart refuses less.
+- The pod runs non-root with a read-only root filesystem, no privilege escalation, all capabilities dropped and the `RuntimeDefault` seccomp profile; probes are `/healthz` (startup, liveness) and `/readyz` (readiness). `terminationGracePeriodSeconds` (70) must cover `config.shutdownDrainDelay` + 60 s (HTTP 10 s, four consumers 10 s each, relay 10 s); the chart refuses less.
 - Tests: `bash charts/last-mile-delivery/tests/render_test.sh` and `python3 charts/last-mile-delivery/tests/test_service_selectors.py` (needs helm and PyYAML); CI runs them in `chart-tests`, and `helm-lint` runs `ct lint` on pull requests.
 
 ### Running the MCP server in Kubernetes

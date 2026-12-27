@@ -102,14 +102,15 @@ KAFKA_BROKERS (outbox relay, consumers, /readyz). No default broker.
 {{- end -}}
 
 {{/*
-The three consumers always run, each under a STABLE consumer group id that must
+The four consumers always run, each under a STABLE consumer group id that must
 come from values (cmd/api exits at boot without LINEHAUL_CONSUMER_GROUP,
-NODE_TOPOLOGY_CONSUMER_GROUP and SHIPPING_CONSUMER_GROUP). A stable id is what
+NODE_TOPOLOGY_CONSUMER_GROUP, SHIPPING_CONSUMER_GROUP and
+CUSTOMER_ORDERING_CONSUMER_GROUP). A stable id is what
 lets a rescheduled pod resume from its committed offsets; it is never the pod
 name.
 */}}
 {{- define "last-mile-delivery.requireConsumerGroups" -}}
-{{- range $c := list (dict "key" "linehaulConsumerGroup" "env" "LINEHAUL_CONSUMER_GROUP") (dict "key" "nodeTopologyConsumerGroup" "env" "NODE_TOPOLOGY_CONSUMER_GROUP") (dict "key" "shippingConsumerGroup" "env" "SHIPPING_CONSUMER_GROUP") -}}
+{{- range $c := list (dict "key" "linehaulConsumerGroup" "env" "LINEHAUL_CONSUMER_GROUP") (dict "key" "nodeTopologyConsumerGroup" "env" "NODE_TOPOLOGY_CONSUMER_GROUP") (dict "key" "shippingConsumerGroup" "env" "SHIPPING_CONSUMER_GROUP") (dict "key" "customerOrderingConsumerGroup" "env" "CUSTOMER_ORDERING_CONSUMER_GROUP") -}}
 {{- $v := toString (default "" (index $.Values.config $c.key)) | trim -}}
 {{- if not $v -}}
 {{- fail (printf "config.%s is required (%s): the consumer always runs on real Kafka and cmd/api exits at boot without a group. Use a STABLE, service-prefixed id, never the pod name." $c.key $c.env) -}}
@@ -161,16 +162,16 @@ grace period can be checked against it.
 
 {{/*
 The graceful shutdown in cmd/api is sequential: SHUTDOWN_DRAIN_DELAY, then the
-HTTP drain (shutdownTimeout 10s), then the three consumers awaited one after
-the other (workerDrainTimeout 10s each = 30s), then the outbox relay
-(workerDrainTimeout 10s). Worst case drain + 50s. A shorter grace period
+HTTP drain (shutdownTimeout 10s), then the four consumers awaited one after
+the other (workerDrainTimeout 10s each = 40s), then the outbox relay
+(workerDrainTimeout 10s). Worst case drain + 60s. A shorter grace period
 SIGKILLs the pod between "consumers stopped" and "relay stopped", stranding an
 uncommitted offset or an in-flight outbox batch.
 */}}
 {{- define "last-mile-delivery.requireGracePeriod" -}}
-{{- $need := add (int (include "last-mile-delivery.drainSeconds" .)) 50 | int -}}
+{{- $need := add (int (include "last-mile-delivery.drainSeconds" .)) 60 | int -}}
 {{- if lt (int .Values.terminationGracePeriodSeconds) $need -}}
-{{- fail (printf "terminationGracePeriodSeconds is %v - want at least %d (config.shutdownDrainDelay + HTTP drain 10s + three consumers 3x10s + outbox relay 10s): a shorter grace period SIGKILLs the consumers or the relay mid-drain." .Values.terminationGracePeriodSeconds $need) -}}
+{{- fail (printf "terminationGracePeriodSeconds is %v - want at least %d (config.shutdownDrainDelay + HTTP drain 10s + four consumers 4x10s + outbox relay 10s): a shorter grace period SIGKILLs the consumers or the relay mid-drain." .Values.terminationGracePeriodSeconds $need) -}}
 {{- end -}}
 {{- end -}}
 

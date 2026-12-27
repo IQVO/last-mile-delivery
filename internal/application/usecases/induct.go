@@ -8,6 +8,7 @@ import (
 	"github.com/claudioed/last-mile-delivery/internal/application/repository"
 	"github.com/claudioed/last-mile-delivery/internal/application/views"
 	"github.com/claudioed/last-mile-delivery/internal/domain/history"
+	"github.com/claudioed/last-mile-delivery/internal/domain/hold"
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
 	"github.com/claudioed/last-mile-delivery/internal/domain/wave"
 )
@@ -59,8 +60,15 @@ func (w writer) place(ctx context.Context, station, trackingNumber, stopKey stri
 	if err != nil {
 		return "", nil, err
 	}
+	notBefore, err := w.notBefore(ctx, trackingNumber)
+	if err != nil {
+		return "", nil, err
+	}
 	now := w.now()
 	for _, wv := range waves {
+		if wv.ServiceDate() < notBefore {
+			continue // held: this wave runs too early (ADR 0026)
+		}
 		events, err := wv.Induct(trackingNumber, stopKey, wave.KindDelivery, at, now)
 		if errors.Is(err, wave.ErrWaveFull) || errors.Is(err, wave.ErrInductionClosed) {
 			continue
@@ -77,6 +85,49 @@ func (w writer) place(ctx context.Context, station, trackingNumber, stopKey stri
 		return wv.ID(), events, nil
 	}
 	return "", nil, nil
+}
+
+// notBefore is the date before which no wave may take the package ("" when it
+// is not held).
+func (w writer) notBefore(ctx context.Context, trackingNumber string) (string, error) {
+	_, assignmentID, err := w.stopInfo(ctx, trackingNumber)
+	if err != nil {
+		return "", err
+	}
+	return w.Holds.NotBefore(ctx, trackingNumber, assignmentID)
+}
+
+// held reports whether the station has not yet reached the package's hold
+// date. A held package that waits raises nothing (ADR 0026).
+func (w writer) held(ctx context.Context, station, trackingNumber string) (bool, error) {
+	notBefore, err := w.notBefore(ctx, trackingNumber)
+	if err != nil || notBefore == "" {
+		return false, err
+	}
+	zone, err := w.stationZone(ctx, station)
+	if err != nil {
+		return false, err
+	}
+	return hold.LocalDate(w.now(), zone) < notBefore, nil
+}
+
+// stationZone is the station's time zone, "" when the station is not known.
+func (w writer) stationZone(ctx context.Context, station string) (string, error) {
+	st, err := w.Stations.Get(ctx, station)
+	ok, err := found(err)
+	if err != nil || !ok {
+		return "", err
+	}
+	return st.Timezone, nil
+}
+
+// waitSilently drops the deferral events of a package that is only held.
+func (w writer) waitSilently(ctx context.Context, station, trackingNumber string, events []shared.Event) ([]shared.Event, error) {
+	held, err := w.held(ctx, station, trackingNumber)
+	if err != nil || held {
+		return nil, err
+	}
+	return events, nil
 }
 
 // arrive handles a package that reached the station (policy InductOnArrival): a
@@ -121,6 +172,9 @@ func (w writer) arriveNew(ctx context.Context, station, trackingNumber string, a
 	if err := w.Histories.Save(ctx, h); err != nil {
 		return nil, err
 	}
+	if hev, err = w.waitSilently(ctx, station, trackingNumber, hev); err != nil {
+		return nil, err
+	}
 	return append(events, hev...), nil
 }
 
@@ -162,7 +216,11 @@ func (w writer) sweepWaiting(ctx context.Context, station string) ([]shared.Even
 	if err := w.Waves.LockOpen(ctx, station, w.now()); err != nil {
 		return nil, err
 	}
-	waiting, err := w.Histories.ListWaiting(ctx, station, SweepLimit)
+	latest, err := w.latestServiceDate(ctx, station)
+	if err != nil {
+		return nil, err
+	}
+	waiting, err := w.Histories.ListWaiting(ctx, station, latest, SweepLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +233,20 @@ func (w writer) sweepWaiting(ctx context.Context, station string) ([]shared.Even
 		events = append(events, ev...)
 	}
 	return events, nil
+}
+
+// latestServiceDate is the last service date of the station's waves that can
+// take a package now ("" when none can).
+func (w writer) latestServiceDate(ctx context.Context, station string) (string, error) {
+	waves, err := w.Waves.List(ctx, repository.WaveFilter{StationNodeID: station, State: wave.StateOpen, InductCutoffAfter: w.now()})
+	if err != nil {
+		return "", err
+	}
+	latest := ""
+	for _, wv := range waves {
+		latest = max(latest, wv.ServiceDate())
+	}
+	return latest, nil
 }
 
 // reinduct moves an inducted package whose wave can not run it (cancelled, or a
@@ -196,5 +268,5 @@ func (w writer) reinduct(ctx context.Context, station, trackingNumber, stopKey s
 	if err := w.Histories.Save(ctx, h); err != nil {
 		return nil, err
 	}
-	return hev, nil
+	return w.waitSilently(ctx, station, trackingNumber, hev)
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/claudioed/last-mile-delivery/internal/application/views"
 	"github.com/claudioed/last-mile-delivery/internal/domain/deliverypoint"
 	"github.com/claudioed/last-mile-delivery/internal/domain/history"
+	"github.com/claudioed/last-mile-delivery/internal/domain/hold"
 	"github.com/claudioed/last-mile-delivery/internal/domain/partner"
 	"github.com/claudioed/last-mile-delivery/internal/domain/route"
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
@@ -104,10 +105,35 @@ type HistoryRepository interface {
 	// Get returns the history of the tracking number, or ErrNotFound.
 	Get(ctx context.Context, trackingNumber string) (*history.History, error)
 	// ListWaiting returns at most limit histories of the station in status
-	// AT_STATION ordered by arrivedAt then trackingNumber ascending.
-	ListWaiting(ctx context.Context, stationNodeID string, limit int) ([]*history.History, error)
+	// AT_STATION ordered by arrivedAt then trackingNumber ascending. A package
+	// whose delivery hold starts after latestServiceDate (the last date of the
+	// waves that can take it now, "" = none) is left out, so held packages
+	// never use up the limit (ADR 0026).
+	ListWaiting(ctx context.Context, stationNodeID, latestServiceDate string, limit int) ([]*history.History, error)
+	// AnyArrived reports whether a history exists for the assignment (by its
+	// own assignmentId, by one of the tracking numbers, or by a label of that
+	// assignment), so a hold can no longer be kept (ADR 0026).
+	AnyArrived(ctx context.Context, assignmentID string, trackingNumbers []string) (bool, error)
 	// Save persists the history under the concurrency rule of the package comment.
 	Save(ctx context.Context, h *history.History) error
+}
+
+// HoldRepository persists the accepted delivery holds, one per assignment
+// (ADR 0026).
+type HoldRepository interface {
+	// Get returns the hold of the assignment, or ErrNotFound.
+	Get(ctx context.Context, assignmentID string) (hold.Hold, error)
+	// NotBefore returns the latest notBeforeDate of the holds that name the
+	// tracking number or the assignment ("" = unknown assignment), and "" when
+	// no hold does.
+	NotBefore(ctx context.Context, trackingNumber, assignmentID string) (string, error)
+	// Save stores the hold, replacing the one of the same assignment.
+	Save(ctx context.Context, h hold.Hold) error
+	// LockArrival and LockRequest serialise arrivals against hold requests
+	// until the current unit of work ends: arrivals share the lock, a request
+	// takes it alone. It covers a package whose assignment is not known yet.
+	LockArrival(ctx context.Context) error
+	LockRequest(ctx context.Context) error
 }
 
 // DeliveryPointRepository persists DeliveryPointProfile aggregates by stopKey.

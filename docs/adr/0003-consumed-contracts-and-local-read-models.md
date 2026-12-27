@@ -20,6 +20,7 @@ neighbour is a local, event-fed read model.
 | `com.retailnetwork.logistics.node-topology.node.NodeRegistered` | node-topology | `retailnetwork.node-topology.events` | `rm_stations` (StationView) | ScheduleWave, ContractPartner, LoadArrived (A8) |
 | `com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned` | node-topology | `retailnetwork.node-topology.events` | `rm_station_service_areas` (StationView) | none yet (A28) |
 | `com.retailnetwork.logistics.shipping-and-tracking.label.LabelIssued` | shipping-and-tracking | `retailnetwork.shipping-and-tracking.events` | `rm_package_stops` (PackageStopView) | stop grouping (G11), assignmentId (A20) |
+| `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRequested` | customer-ordering | `retailnetwork.customer-ordering.events` | `delivery_holds` | placement holds ([ADR 0026](0026-delivery-hold-before-induction.md)) |
 
 `LabelIssued` is the addition of contracts-delta E10 (stopKey and
 destinationPostalPrefix on the label event); `LoadArrived` carries `nodeType`

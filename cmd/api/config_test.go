@@ -16,7 +16,7 @@ func envOf(m map[string]string) func(string) string { return func(k string) stri
 func fullEnv() map[string]string {
 	return map[string]string{
 		"DATABASE_URL": "postgres://x", "KAFKA_BROKERS": "b1:9092, b2:9092,",
-		linehaulGroupEnv: "g-line", topologyGroupEnv: "g-topo", shippingGroupEnv: "g-ship",
+		linehaulGroupEnv: "g-line", topologyGroupEnv: "g-topo", shippingGroupEnv: "g-ship", orderingGroupEnv: "g-ord",
 	}
 }
 
@@ -40,6 +40,7 @@ func TestLoadRuntimeNamesWhatIsMissing(t *testing.T) {
 		{linehaulGroupEnv, linehaulGroupEnv + " is required"},
 		{topologyGroupEnv, topologyGroupEnv + " is required"},
 		{shippingGroupEnv, shippingGroupEnv + " is required"},
+		{orderingGroupEnv, orderingGroupEnv + " is required"},
 	}
 	for _, c := range cases {
 		env := fullEnv()

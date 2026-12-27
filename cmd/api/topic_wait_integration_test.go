@@ -85,14 +85,14 @@ func TestConsumersPickUpTopicsCreatedAfterStart(t *testing.T) {
 	t.Cleanup(pool.Close)
 	logger := slog.New(slog.DiscardHandler)
 
-	// The three domain consumers exactly as cmd/api wires them.
+	// The four domain consumers exactly as cmd/api wires them.
 	specs := consumerSpecs(postgresAdapters(pool))
-	topics := []string{inboundkafka.LinehaulTopic, inboundkafka.TopologyTopic, inboundkafka.ShippingTopic}
+	topics := []string{inboundkafka.LinehaulTopic, inboundkafka.TopologyTopic, inboundkafka.ShippingTopic, inboundkafka.OrderingTopic}
 	events := []struct {
 		id, topic string
 		msg       []byte
 	}{
-		{uuid.NewString(), topics[0], nil}, {uuid.NewString(), topics[1], nil}, {uuid.NewString(), topics[2], nil},
+		{uuid.NewString(), topics[0], nil}, {uuid.NewString(), topics[1], nil}, {uuid.NewString(), topics[2], nil}, {uuid.NewString(), topics[3], nil},
 	}
 	events[0].msg = domainEnvelope(events[0].id, inboundkafka.TypeLoadArrived, "load-late",
 		`{"loadId":"load-late","departureId":"dep-late","destinationNodeId":"node-ds-late","nodeType":"DELIVERY_STATION","trackingNumbers":["TRK-LATE"],"arrivedAt":"2026-10-24T06:00:00Z"}`)
@@ -100,6 +100,8 @@ func TestConsumersPickUpTopicsCreatedAfterStart(t *testing.T) {
 		`{"nodeId":"node-ds-late","nodeType":"DELIVERY_STATION","regionId":"region-se","timezone":"America/Sao_Paulo"}`)
 	events[2].msg = domainEnvelope(events[2].id, inboundkafka.TypeLabelIssued, "TRK-LATE",
 		`{"trackingNumber":"TRK-LATE","assignmentId":"as-late","stopKey":"sk-late","destinationPostalPrefix":"787"}`)
+	events[3].msg = domainEnvelope(events[3].id, inboundkafka.TypeDeliveryChangeRequested, "o-late",
+		`{"changeId":"c-late","orderId":"o-late","groupNo":1,"assignmentId":"as-held","notBeforeDate":"2999-01-01","trackingNumbers":[]}`)
 	for _, s := range specs {
 		c := s.build(brokers, "itest-late-"+s.name+"-"+uuid.NewString(), logger)
 		runUntilCleanup(ctx, t, c.Run, c.Close)

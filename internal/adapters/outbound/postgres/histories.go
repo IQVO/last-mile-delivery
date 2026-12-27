@@ -36,9 +36,14 @@ func (r *HistoryRepository) Get(ctx context.Context, trackingNumber string) (*hi
 }
 
 // ListWaiting returns the AT_STATION histories of the station, oldest first.
-func (r *HistoryRepository) ListWaiting(ctx context.Context, station string, limit int) ([]*history.History, error) {
-	rows, err := queryFor(ctx, r.pool).Query(ctx, `SELECT `+historyColumns+` FROM package_histories
-		WHERE station_node_id = $1 AND status = 'AT_STATION' ORDER BY arrived_at, tracking_number LIMIT $2`, station, limit)
+func (r *HistoryRepository) ListWaiting(ctx context.Context, station, latestServiceDate string, limit int) ([]*history.History, error) {
+	rows, err := queryFor(ctx, r.pool).Query(ctx, `SELECT `+historyColumns+` FROM package_histories h
+		WHERE station_node_id = $1 AND status = 'AT_STATION' AND NOT EXISTS (
+			SELECT 1 FROM delivery_holds d WHERE d.not_before > $2 AND (
+				d.tracking_numbers @> ARRAY[h.tracking_number]
+				OR d.assignment_id = COALESCE(
+					(SELECT s.assignment_id FROM rm_package_stops s WHERE s.tracking_number = h.tracking_number), h.assignment_id)))
+		ORDER BY arrived_at, tracking_number LIMIT $3`, station, latestServiceDate, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list waiting packages: %w", err)
 	}
@@ -56,6 +61,17 @@ func (r *HistoryRepository) ListWaiting(ctx context.Context, station string, lim
 		out = append(out, h)
 	}
 	return out, rows.Err()
+}
+
+// AnyArrived reports whether a package of the assignment has a history.
+func (r *HistoryRepository) AnyArrived(ctx context.Context, assignmentID string, trackingNumbers []string) (bool, error) {
+	var arrived bool
+	err := queryFor(ctx, r.pool).QueryRow(ctx, `SELECT
+		EXISTS (SELECT 1 FROM package_histories WHERE assignment_id = $1)
+		OR EXISTS (SELECT 1 FROM package_histories WHERE tracking_number = ANY($2))
+		OR EXISTS (SELECT 1 FROM rm_package_stops s JOIN package_histories h USING (tracking_number) WHERE s.assignment_id = $1)`,
+		assignmentID, trackingNumbers).Scan(&arrived)
+	return arrived, err
 }
 
 // Save persists the history under the optimistic rule.

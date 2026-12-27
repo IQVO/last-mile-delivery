@@ -1,4 +1,4 @@
-// Command api is the last-mile-delivery service: the REST API, the three
+// Command api is the last-mile-delivery service: the REST API, the four
 // consumers, the always-on outbox relay and the idempotency-key retention loop
 // in one process.
 //

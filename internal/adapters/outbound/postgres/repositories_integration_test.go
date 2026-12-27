@@ -38,7 +38,7 @@ func TestPostgresPassesTheRepositoryContract(t *testing.T) {
 			Waves: postgres.NewWaveRepository(pool), Routes: postgres.NewRouteRepository(pool), Partners: postgres.NewPartnerRepository(pool),
 			Histories: postgres.NewHistoryRepository(pool), Stations: postgres.NewStationRepository(pool),
 			ServiceAreas: postgres.NewServiceAreaRepository(pool), PackageStops: postgres.NewPackageStopRepository(pool), DeliveryPoints: postgres.NewDeliveryPointRepository(pool),
-			Inbound: postgres.NewInboundPackageRepository(pool), Inbox: postgres.NewInbox(pool),
+			Inbound: postgres.NewInboundPackageRepository(pool), Holds: postgres.NewHoldRepository(pool), Inbox: postgres.NewInbox(pool),
 			Outbox: postgres.NewOutbox(pool, &stubEncoder{}), UoW: postgres.NewUnitOfWork(pool),
 			OutboxCount: store.Count,
 		}

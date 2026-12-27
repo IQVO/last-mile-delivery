@@ -76,6 +76,8 @@ spec:
               value: {{ .Values.config.nodeTopologyConsumerGroup | quote }}
             - name: SHIPPING_CONSUMER_GROUP
               value: {{ .Values.config.shippingConsumerGroup | quote }}
+            - name: CUSTOMER_ORDERING_CONSUMER_GROUP
+              value: {{ .Values.config.customerOrderingConsumerGroup | quote }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

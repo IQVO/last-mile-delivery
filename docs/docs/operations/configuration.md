@@ -25,6 +25,7 @@ The REST API, the three Kafka consumers and the outbox relay in one process.
 | `LINEHAUL_CONSUMER_GROUP` | none | **yes** | Kafka consumer group id of the linehaul consumer (topic `retailnetwork.linehaul-transportation.events`, event `LoadArrived`). Missing = boot error `LINEHAUL_CONSUMER_GROUP is required: the consumer always runs on real Kafka`. A shared or defaulted group would let two services steal each other's offsets, so there is no default. |
 | `NODE_TOPOLOGY_CONSUMER_GROUP` | none | **yes** | Consumer group id of the node-topology consumer (topic `retailnetwork.node-topology.events`, events `NodeRegistered`, `ServiceAreaAssigned`). Same boot error shape. |
 | `SHIPPING_CONSUMER_GROUP` | none | **yes** | Consumer group id of the shipping consumer (topic `retailnetwork.shipping-and-tracking.events`, event `LabelIssued`). Same boot error shape. |
+| `CUSTOMER_ORDERING_CONSUMER_GROUP` | none | **yes** | Consumer group id of the customer-ordering consumer (topic `retailnetwork.customer-ordering.events`, event `DeliveryChangeRequested`, ADR 0026). Same boot error shape. |
 | `OUTBOX_RELAY_INTERVAL` | `1s` | no | Pause between relay passes that did not fill a batch. A Go duration (`500ms`, `2s`) or plain seconds (`2`, `0.5`). Unparsable or non-positive values log a WARN and use the default. |
 | `OUTBOX_MAX_ATTEMPTS` | `20` | no | Failures after which the relay stops claiming an outbox row. `0` = unlimited. Negative or unparsable values log a WARN and use `20`, so a typo never removes the cap. |
 | `SHUTDOWN_DRAIN_DELAY` | `5s` | no | After SIGINT/SIGTERM `/readyz` flips to 503 and the process waits this long before closing the listener. `0` disables the wait. Negative or unparsable values log a WARN and use `5s`. Read when the signal arrives, not at boot. |
@@ -122,7 +123,7 @@ These are constants in the source; changing them needs a code change.
 | Idempotency key retention | 24 h (`idempotency.TTL`, one constant for the lookup and the purge); the retention loop of `cmd/api` deletes older rows every hour, 1000 per statement (fixed, not configurable) | `internal/application/idempotency/idempotency.go`, `internal/adapters/outbound/postgres/idempotency.go` (`PurgeExpired`), `cmd/api/retention.go`, table `idempotency_keys` |
 | `Idempotency-Key` length / request body limit | 1 to 128 printable ASCII characters / 64 KiB | `internal/adapters/inbound/http/idempotency.go`, `response.go` (`maxBodyBytes`) |
 | Topics produced | `retailnetwork.last-mile-delivery.events`, `retailnetwork.last-mile-delivery.analytics` | `internal/adapters/outbound/kafka/encoder.go` |
-| Topics consumed | `retailnetwork.linehaul-transportation.events`, `retailnetwork.node-topology.events`, `retailnetwork.shipping-and-tracking.events` | `internal/adapters/inbound/kafka/consumer.go` |
+| Topics consumed | `retailnetwork.linehaul-transportation.events`, `retailnetwork.node-topology.events`, `retailnetwork.shipping-and-tracking.events`, `retailnetwork.customer-ordering.events` | `internal/adapters/inbound/kafka/consumer.go` |
 
 ## What is deliberately absent
 

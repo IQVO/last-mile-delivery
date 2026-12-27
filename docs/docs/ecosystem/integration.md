@@ -34,6 +34,7 @@ All consumers use `segmentio/kafka-go` with a consumer group from an environment
 | `node-topology` | same | `com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned` | `postalPrefix`, `deliveryStationNodeId`, `regionId`, `assignmentVersion`, `deliveryMode` | into `rm_station_service_areas` if the version is newer (a `CARRIER_HANDOFF` mode makes induction refuse the prefix, ADR 0015) |
 | `linehaul-transportation` | `retailnetwork.linehaul-transportation.events` | `com.retailnetwork.logistics.linehaul-transportation.load.LoadArrived` | `loadId`, `departureId`, `destinationNodeId`, `nodeType`, `trackingNumbers`, `arrivedAt` | `rm_inbound_packages` and induction into waves (`InductOnArrival`) |
 | `shipping-and-tracking` | `retailnetwork.shipping-and-tracking.events` | `com.retailnetwork.logistics.shipping-and-tracking.label.LabelIssued` | `trackingNumber`, `assignmentId`, `stopKey`, `destinationPostalPrefix` | into `rm_package_stops` (stop grouping) |
+| `customer-ordering` | `retailnetwork.customer-ordering.events` | `com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRequested` | `changeId`, `orderId`, `groupNo`, `assignmentId`, `notBeforeDate`, `trackingNumbers` | a delivery hold before arrival ([ADR 0026](/docs/adr/0026-delivery-hold-before-induction)) |
 
 Relationship patterns: `node-topology` and `shipping-and-tracking` are Open Host Services with a Published Language and this context **conforms**; `linehaul-transportation` is Customer/Supplier with this context as the Customer (the producer lists it as a named consumer of `LoadArrived`).
 
@@ -62,6 +63,7 @@ Written to `outbox_events` in the aggregate's transaction and published by the r
 | `StopEtaWindowAssigned` | same | `shipping-and-tracking` (relays the window per tracking number toward `customer-ordering`; the E3 chain of ADR 0013) |
 | `PackageReturnInitiated` | same | `shipping-and-tracking` (moves the package from `AT_STATION` to `RETURNED`), analytics |
 | `DeliveryPointFlagged` | same | `shipping-and-tracking` (stores the flag on each journey and relays it per package as `PackageDeliveryPointFlagged`; ADR 0014) |
+| `DeliveryHoldAccepted`, `DeliveryHoldRefused` | same | `customer-ordering` (applies or refuses the change), `shipping-and-tracking` (silence until the hold ends) |
 | `RoutePlanned` | `retailnetwork.last-mile-delivery.analytics` | analytics only |
 
 **Failure behaviour.** A broker outage never fails a REST write: the row stays in the outbox and the relay retries every interval; a row that fails `OUTBOX_MAX_ATTEMPTS` (default 20) times is parked and logged at ERROR until an operator re-arms it ([Runbook](/docs/operations/runbook)). Consumers must be idempotent on the CloudEvents `id`. There is no schema registry; consumers read `dataschema` `urn:retailnetwork:last-mile-delivery:<stream>:<EventName>:v1`.

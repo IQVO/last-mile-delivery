@@ -11,6 +11,7 @@ import (
 	"github.com/claudioed/last-mile-delivery/internal/application/ports"
 	"github.com/claudioed/last-mile-delivery/internal/domain/deliverypoint"
 	"github.com/claudioed/last-mile-delivery/internal/domain/history"
+	"github.com/claudioed/last-mile-delivery/internal/domain/hold"
 	"github.com/claudioed/last-mile-delivery/internal/domain/route"
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
 	"github.com/claudioed/last-mile-delivery/internal/domain/wave"
@@ -149,6 +150,23 @@ type notAttemptedData struct {
 	Reason         string `json:"reason"`
 }
 
+// holdAnswerData is the payload of DeliveryHoldAccepted and, with a reason, of
+// DeliveryHoldRefused (ADR 0026).
+type holdAnswerData struct {
+	ChangeID      string `json:"changeId"`
+	OrderID       string `json:"orderId"`
+	GroupNo       int    `json:"groupNo"`
+	AssignmentID  string `json:"assignmentId"`
+	NotBeforeDate string `json:"notBeforeDate"`
+	Reason        string `json:"reason,omitempty"`
+}
+
+func holdAnswer(a hold.Answer, reason string) holdAnswerData {
+	return holdAnswerData{
+		ChangeID: a.ChangeID, OrderID: a.OrderID, GroupNo: a.GroupNo, AssignmentID: a.AssignmentID, NotBeforeDate: a.NotBeforeDate, Reason: reason,
+	}
+}
+
 type returnInitiatedData struct {
 	TrackingNumber string `json:"trackingNumber"`
 }
@@ -249,6 +267,10 @@ func payloadFor(ev shared.Event) (any, string, error) {
 		return waveEmissionDeclaredData{WaveID: string(e.WaveID), GCo2ePerStop: e.GCo2ePerStop, DeclaredAt: ts(e.DeclaredAt)}, events, nil
 	case deliverypoint.DeliveryPointFlagged:
 		return pointFlaggedPayload(e), events, nil
+	case hold.DeliveryHoldAccepted:
+		return holdAnswer(e.Answer, ""), events, nil
+	case hold.DeliveryHoldRefused:
+		return holdAnswer(e.Answer, e.Reason), events, nil
 	case history.PackageInductionDeferred:
 		return inductionDeferredData{TrackingNumber: e.TrackingNumber, AssignmentID: e.AssignmentID}, events, nil
 	case history.PackageReturnInitiated:

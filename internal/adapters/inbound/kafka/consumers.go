@@ -8,14 +8,17 @@ import (
 	ce "github.com/cloudevents/sdk-go/v2/event"
 
 	"github.com/claudioed/last-mile-delivery/internal/application/usecases"
+	"github.com/claudioed/last-mile-delivery/internal/domain/hold"
 )
 
-// Full CloudEvents types of the four consumed events (ADR 0003).
+// Full CloudEvents types of the five consumed events (ADR 0003, 0026).
 const (
 	TypeLoadArrived         = "com.retailnetwork.logistics.linehaul-transportation.load.LoadArrived"
 	TypeNodeRegistered      = "com.retailnetwork.logistics.node-topology.node.NodeRegistered"
 	TypeServiceAreaAssigned = "com.retailnetwork.logistics.node-topology.servicearea.ServiceAreaAssigned"
 	TypeLabelIssued         = "com.retailnetwork.logistics.shipping-and-tracking.label.LabelIssued"
+
+	TypeDeliveryChangeRequested = "com.retailnetwork.commerce.customer-ordering.customerorder.DeliveryChangeRequested"
 )
 
 // Only the fields this service reads are decoded; unknown fields are ignored.
@@ -49,6 +52,45 @@ type labelIssuedData struct {
 	AssignmentID            string `json:"assignmentId"`
 	StopKey                 string `json:"stopKey"`
 	DestinationPostalPrefix string `json:"destinationPostalPrefix"`
+}
+
+// deliveryChangeRequestedData is the tolerant copy of customer-ordering's
+// DeliveryChangeRequested.
+type deliveryChangeRequestedData struct {
+	ChangeID        string   `json:"changeId"`
+	OrderID         string   `json:"orderId"`
+	GroupNo         int      `json:"groupNo"`
+	AssignmentID    string   `json:"assignmentId"`
+	NotBeforeDate   string   `json:"notBeforeDate"`
+	TrackingNumbers []string `json:"trackingNumbers"`
+}
+
+// OrderingHandlers dispatches DeliveryChangeRequested to HoldDelivery.
+func OrderingHandlers(uc *usecases.HoldDelivery) map[string]HandlerFunc {
+	return map[string]HandlerFunc{
+		TypeDeliveryChangeRequested: func(ctx context.Context, e ce.Event) error {
+			d, err := decodeData[deliveryChangeRequestedData](e)
+			if err != nil {
+				return err
+			}
+			return uc.Execute(ctx, usecases.DeliveryChangeRequestedCommand{
+				EventID: e.ID(), EventType: e.Type(), Request: hold.Request{
+					ChangeID: d.ChangeID, OrderID: d.OrderID, GroupNo: d.GroupNo, AssignmentID: d.AssignmentID,
+					NotBeforeDate: d.NotBeforeDate, TrackingNumbers: d.TrackingNumbers,
+				},
+			})
+		},
+	}
+}
+
+// NewOrderingConsumer builds the consumer of the customer-ordering topic.
+func NewOrderingConsumer(brokers []string, groupID string, uc *usecases.HoldDelivery, logger *slog.Logger) *Consumer {
+	return NewOrderingConsumerForTopic(brokers, OrderingTopic, groupID, uc, logger)
+}
+
+// NewOrderingConsumerForTopic is NewOrderingConsumer on another topic (tests).
+func NewOrderingConsumerForTopic(brokers []string, topic, groupID string, uc *usecases.HoldDelivery, logger *slog.Logger) *Consumer {
+	return newConsumer("customer-ordering consumer", brokers, topic, groupID, OrderingHandlers(uc), logger)
 }
 
 // LinehaulHandlers dispatches LoadArrived to the InductOnArrival policy.

@@ -120,11 +120,11 @@ func (r faultyHistories) Get(ctx context.Context, tn string) (*history.History, 
 	return r.HistoryRepository.Get(ctx, tn)
 }
 
-func (r faultyHistories) ListWaiting(ctx context.Context, station string, limit int) ([]*history.History, error) {
+func (r faultyHistories) ListWaiting(ctx context.Context, station, latest string, limit int) ([]*history.History, error) {
 	if err := r.f.hit(); err != nil {
 		return nil, err
 	}
-	return r.HistoryRepository.ListWaiting(ctx, station, limit)
+	return r.HistoryRepository.ListWaiting(ctx, station, latest, limit)
 }
 
 func (r faultyHistories) Save(ctx context.Context, h *history.History) error {

@@ -9,6 +9,7 @@ import (
 	"github.com/claudioed/last-mile-delivery/internal/application/outbox"
 	"github.com/claudioed/last-mile-delivery/internal/domain/deliverypoint"
 	"github.com/claudioed/last-mile-delivery/internal/domain/history"
+	"github.com/claudioed/last-mile-delivery/internal/domain/hold"
 	"github.com/claudioed/last-mile-delivery/internal/domain/route"
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
 	"github.com/claudioed/last-mile-delivery/internal/domain/wave"
@@ -40,6 +41,8 @@ var golden = map[string]string{
 	"RouteOfferExpired":           `{"specversion":"1.0","id":"5d3a8c1e-0a63-4f0b-9d54-7a1a6b0c2e11","source":"/retailnetwork/last-mile-delivery","type":"com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired","subject":"route-81c2","datacontenttype":"application/json","dataschema":"urn:retailnetwork:last-mile-delivery:events:RouteOfferExpired:v1","time":"2026-10-24T06:15:00Z","data":{"routeId":"route-81c2","offerId":"offer-1f0a","dspId":"dsp-77a0","at":"2026-10-24T06:15:00Z"}}`,
 	"RouteUncovered":              `{"specversion":"1.0","id":"5d3a8c1e-0a63-4f0b-9d54-7a1a6b0c2e11","source":"/retailnetwork/last-mile-delivery","type":"com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered","subject":"route-81c2","datacontenttype":"application/json","dataschema":"urn:retailnetwork:last-mile-delivery:events:RouteUncovered:v1","time":"2026-10-24T06:15:00Z","data":{"routeId":"route-81c2","waveId":"wave-3b9f","stationNodeId":"node-ds-01","trackingNumbers":["TRK-000123","TRK-000124"],"reason":"EXHAUSTED","uncoveredAt":"2026-10-24T06:15:00Z"}}`,
 	"PackageReturnInitiated":      `{"specversion":"1.0","id":"5d3a8c1e-0a63-4f0b-9d54-7a1a6b0c2e11","source":"/retailnetwork/last-mile-delivery","type":"com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated","subject":"TRK-000123","datacontenttype":"application/json","dataschema":"urn:retailnetwork:last-mile-delivery:events:PackageReturnInitiated:v1","time":"2026-10-24T06:15:00Z","data":{"trackingNumber":"TRK-000123"}}`,
+	"DeliveryHoldAccepted":        `{"specversion":"1.0","id":"5d3a8c1e-0a63-4f0b-9d54-7a1a6b0c2e11","source":"/retailnetwork/last-mile-delivery","type":"com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldAccepted","subject":"asg-5531","datacontenttype":"application/json","dataschema":"urn:retailnetwork:last-mile-delivery:events:DeliveryHoldAccepted:v1","time":"2026-10-24T06:15:00Z","data":{"changeId":"c-9001","orderId":"o-1001","groupNo":1,"assignmentId":"asg-5531","notBeforeDate":"2026-10-26"}}`,
+	"DeliveryHoldRefused":         `{"specversion":"1.0","id":"5d3a8c1e-0a63-4f0b-9d54-7a1a6b0c2e11","source":"/retailnetwork/last-mile-delivery","type":"com.retailnetwork.logistics.last-mile-delivery.deliveryhold.DeliveryHoldRefused","subject":"asg-5531","datacontenttype":"application/json","dataschema":"urn:retailnetwork:last-mile-delivery:events:DeliveryHoldRefused:v1","time":"2026-10-24T06:15:00Z","data":{"changeId":"c-9001","orderId":"o-1001","groupNo":1,"assignmentId":"asg-5531","notBeforeDate":"2026-10-26","reason":"ALREADY_AT_STATION"}}`,
 }
 
 func fixedEvents() []shared.Event {
@@ -69,7 +72,13 @@ func fixedEvents() []shared.Event {
 		},
 		history.PackageInductionDeferred{Header: h, TrackingNumber: "TRK-000123", AssignmentID: "asg-5531"},
 		history.PackageReturnInitiated{Header: h, TrackingNumber: "TRK-000123"},
+		hold.DeliveryHoldAccepted{Answer: holdAnswerFixture(h)},
+		hold.DeliveryHoldRefused{Answer: holdAnswerFixture(h), Reason: hold.ReasonAlreadyAtStation},
 	}
+}
+
+func holdAnswerFixture(h shared.Header) hold.Answer {
+	return hold.Answer{Header: h, ChangeID: "c-9001", OrderID: "o-1001", GroupNo: 1, AssignmentID: "asg-5531", NotBeforeDate: "2026-10-26"}
 }
 
 func fixedEncoder() *Encoder { return &Encoder{NewID: func() string { return fixedID }} }

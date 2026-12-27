@@ -43,6 +43,7 @@ export KAFKA_BROKERS="localhost:9092"
 export LINEHAUL_CONSUMER_GROUP=last-mile-delivery-linehaul
 export NODE_TOPOLOGY_CONSUMER_GROUP=last-mile-delivery-node-topology
 export SHIPPING_CONSUMER_GROUP=last-mile-delivery-shipping
+export CUSTOMER_ORDERING_CONSUMER_GROUP=last-mile-delivery-customer-ordering
 go run ./cmd/api        # migrations run at boot; REST on :8080
 ```
 

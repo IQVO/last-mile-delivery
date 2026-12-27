@@ -38,6 +38,7 @@ GROUPS = {
     "linehaulConsumerGroup": "last-mile-delivery-linehaul",
     "nodeTopologyConsumerGroup": "last-mile-delivery-node-topology",
     "shippingConsumerGroup": "last-mile-delivery-shipping",
+    "customerOrderingConsumerGroup": "last-mile-delivery-customer-ordering",
 }
 
 
@@ -198,7 +199,7 @@ def check_refusals(failures: list[str]) -> None:
 # consumers; the reports pod gets no Kafka and no DSN but the reader's.
 ANALYTICS_STRAY = {"DATABASE_URL", "MIGRATIONS_DATABASE_URL", "OUTBOX_RELAY_INTERVAL", "OUTBOX_MAX_ATTEMPTS",
                    "SHUTDOWN_DRAIN_DELAY", "LINEHAUL_CONSUMER_GROUP", "NODE_TOPOLOGY_CONSUMER_GROUP",
-                   "SHIPPING_CONSUMER_GROUP"}
+                   "SHIPPING_CONSUMER_GROUP", "CUSTOMER_ORDERING_CONSUMER_GROUP"}
 REPORTS_STRAY = ANALYTICS_STRAY | {"KAFKA_BROKERS", "ANALYTICS_DATABASE_URL", "ANALYTICS_CONSUMER_GROUP"}
 
 
@@ -320,7 +321,7 @@ def main() -> int:
         failures.append(f"optional resources rendered with default values: {stray}")
     dep = next(d for d in defaults if d.get("kind") == "Deployment")
     names = env_names(dep)
-    for want in ("KAFKA_BROKERS", "DATABASE_URL", *(f"{k}" for k in ("LINEHAUL_CONSUMER_GROUP", "NODE_TOPOLOGY_CONSUMER_GROUP", "SHIPPING_CONSUMER_GROUP"))):
+    for want in ("KAFKA_BROKERS", "DATABASE_URL", *(f"{k}" for k in ("LINEHAUL_CONSUMER_GROUP", "NODE_TOPOLOGY_CONSUMER_GROUP", "SHIPPING_CONSUMER_GROUP", "CUSTOMER_ORDERING_CONSUMER_GROUP"))):
         if want not in names:
             failures.append(f"{want} is mandatory and must always be rendered")
     if "OUTBOX_RELAY_INTERVAL" in names:

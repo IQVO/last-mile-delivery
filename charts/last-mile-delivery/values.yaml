@@ -112,7 +112,7 @@ config:
   # server stops accepting. Whole seconds ("5s"): the chart adds it to the
   # other shutdown bounds to check terminationGracePeriodSeconds.
   shutdownDrainDelay: "5s"
-  # The three consumers' STABLE group ids, REQUIRED (empty = the chart refuses
+  # The four consumers' STABLE group ids, REQUIRED (empty = the chart refuses
   # to render and the binary refuses to boot). Service-prefixed and fixed, never
   # derived from the pod name: a stable id is what lets a rescheduled pod
   # resume from its committed offsets, and a shared one would let two services
@@ -120,6 +120,7 @@ config:
   linehaulConsumerGroup: ""          # LINEHAUL_CONSUMER_GROUP (linehaul-transportation: LoadArrived)
   nodeTopologyConsumerGroup: ""      # NODE_TOPOLOGY_CONSUMER_GROUP (node-topology: NodeRegistered, ServiceAreaAssigned)
   shippingConsumerGroup: ""          # SHIPPING_CONSUMER_GROUP (shipping-and-tracking: LabelIssued)
+  customerOrderingConsumerGroup: ""  # CUSTOMER_ORDERING_CONSUMER_GROUP (customer-ordering: DeliveryChangeRequested)
 
 # The chart refuses to render unless database.url or database.existingSecret
 # is set. Postgres is the only runtime: cmd/api exits at boot without
@@ -137,10 +138,10 @@ database:
   migrationsExistingSecretKey: "MIGRATIONS_DATABASE_URL"
 
 # Kafka is the only runtime: KAFKA_BROKERS is MANDATORY (outbox relay, the
-# three consumers and the /readyz broker check). Comma-separated.
+# four consumers and the /readyz broker check). Comma-separated.
 # Produced: retailnetwork.last-mile-delivery.events (+ .analytics);
-# consumed: the linehaul-transportation, node-topology and
-# shipping-and-tracking events topics.
+# consumed: the linehaul-transportation, node-topology, shipping-and-tracking
+# and customer-ordering events topics.
 kafka:
   brokers: ""
 
@@ -195,11 +196,11 @@ readinessProbe:
 
 # Room for the binary's sequential graceful shutdown (cmd/api/main.go):
 # SHUTDOWN_DRAIN_DELAY (default 5s) + HTTP drain (shutdownTimeout 10s) +
-# three consumers awaited one after the other (workerDrainTimeout 10s each =
-# 30s) + outbox relay (workerDrainTimeout 10s) = 55s worst case. The chart
-# refuses anything below config.shutdownDrainDelay + 50: a shorter grace
+# four consumers awaited one after the other (workerDrainTimeout 10s each =
+# 40s) + outbox relay (workerDrainTimeout 10s) = 65s worst case. The chart
+# refuses anything below config.shutdownDrainDelay + 60: a shorter grace
 # period SIGKILLs the consumers or the relay mid-drain.
-terminationGracePeriodSeconds: 60
+terminationGracePeriodSeconds: 70
 
 nodeSelector: {}
 tolerations: []

@@ -39,7 +39,7 @@ func lockGraphDeps(t *testing.T) usecases.Deps {
 		Waves: postgres.NewWaveRepository(pool), Routes: postgres.NewRouteRepository(pool), Partners: postgres.NewPartnerRepository(pool),
 		Histories: postgres.NewHistoryRepository(pool), DeliveryPoints: postgres.NewDeliveryPointRepository(pool),
 		Stations: postgres.NewStationRepository(pool), ServiceAreas: postgres.NewServiceAreaRepository(pool),
-		PackageStops: postgres.NewPackageStopRepository(pool), Inbound: postgres.NewInboundPackageRepository(pool),
+		PackageStops: postgres.NewPackageStopRepository(pool), Inbound: postgres.NewInboundPackageRepository(pool), Holds: postgres.NewHoldRepository(pool),
 		Inbox: postgres.NewInbox(pool), Outbox: postgres.NewOutbox(pool, &stubEncoder{}), UoW: postgres.NewUnitOfWork(pool),
 		Clock: system.Clock{}, IDs: system.IDs{},
 	}

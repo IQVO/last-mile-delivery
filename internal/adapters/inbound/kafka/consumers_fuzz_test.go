@@ -30,7 +30,7 @@ var fzNow = time.Date(2026, 10, 24, 6, 0, 0, 0, time.UTC)
 // fzTypes are the CloudEvents types the domain consumers dispatch on plus one
 // they must ignore; the fuzzer picks one by index so a mutated payload reaches
 // every decode path, not only the "unknown type" early return.
-var fzTypes = []string{TypeLoadArrived, TypeNodeRegistered, TypeServiceAreaAssigned, TypeLabelIssued, "com.retailnetwork.logistics.somebody.else.Unrelated"}
+var fzTypes = []string{TypeLoadArrived, TypeNodeRegistered, TypeServiceAreaAssigned, TypeLabelIssued, TypeDeliveryChangeRequested, "com.retailnetwork.logistics.somebody.else.Unrelated"}
 
 type fzService struct {
 	store *memory.Store
@@ -44,7 +44,7 @@ func fzNewService(tb testing.TB) *fzService {
 	store := memory.NewStore()
 	deps := usecases.Deps{
 		Waves: store.Waves(), Routes: store.Routes(), Partners: store.Partners(), Histories: store.Histories(), Stations: store.Stations(),
-		ServiceAreas: store.ServiceAreas(), PackageStops: store.PackageStops(), DeliveryPoints: store.DeliveryPoints(), Inbound: store.Inbound(), Inbox: store.Inbox(),
+		ServiceAreas: store.ServiceAreas(), PackageStops: store.PackageStops(), DeliveryPoints: store.DeliveryPoints(), Inbound: store.Inbound(), Holds: store.Holds(), Inbox: store.Inbox(),
 		Outbox: store.Outbox(), UoW: store.UnitOfWork(), Clock: memory.NewClock(fzNow), IDs: &memory.SequentialIDs{},
 	}
 	if err := deps.Stations.Save(context.Background(), views.Station{NodeID: "node-ds-01", NodeType: views.DeliveryStation, RegionID: "region-se"}); err != nil {
@@ -59,6 +59,7 @@ func (s *fzService) consumers() []*Consumer {
 		NewLinehaulConsumer(brokers, "g", usecases.NewInductOnArrival(s.deps), quietLogger()),
 		NewTopologyConsumer(brokers, "g", usecases.NewApplyNodeRegistered(s.deps), usecases.NewApplyServiceAreaAssigned(s.deps), quietLogger()),
 		NewShippingConsumer(brokers, "g", usecases.NewApplyLabelIssued(s.deps), quietLogger()),
+		NewOrderingConsumer(brokers, "g", usecases.NewHoldDelivery(s.deps), quietLogger()),
 	}
 }
 

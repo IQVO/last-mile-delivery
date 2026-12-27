@@ -13,7 +13,7 @@ release=last-mile-delivery
 # source, Kafka brokers and the three consumer groups. None is ever dialled.
 groups=(linehaulConsumerGroup:last-mile-delivery-linehaul
   nodeTopologyConsumerGroup:last-mile-delivery-node-topology
-  shippingConsumerGroup:last-mile-delivery-shipping)
+  shippingConsumerGroup:last-mile-delivery-shipping customerOrderingConsumerGroup:last-mile-delivery-customer-ordering)
 base=(--set database.url=postgres://u@example.invalid:5432/db
   --set kafka.brokers=kafka.example.invalid:9092)
 for g in "${groups[@]}"; do base+=(--set "config.${g%%:*}=${g#*:}"); done
@@ -66,7 +66,7 @@ while read -r key; do
 done < <(awk '/^data:/ {d=1; next} d && /^  [A-Z]/ {sub(/:.*/, ""); sub(/^  /, ""); print}' <<<"$full_configmap")
 # Every variable the binary names as mandatory is rendered.
 for var in $(grep -ho 'errors.New("[A-Z_]* is required' "$repo_dir"/cmd/api/config.go | sed -E 's/errors.New\("//; s/ is required//' | sort -u) \
-  LINEHAUL_CONSUMER_GROUP NODE_TOPOLOGY_CONSUMER_GROUP SHIPPING_CONSUMER_GROUP; do
+  LINEHAUL_CONSUMER_GROUP NODE_TOPOLOGY_CONSUMER_GROUP SHIPPING_CONSUMER_GROUP CUSTOMER_ORDERING_CONSUMER_GROUP; do
   grep -q "name: $var\$" <<<"$api_deployment" || fail "the api Deployment does not render $var, which cmd/api requires"
 done
 
@@ -101,7 +101,7 @@ if grep -q 'example.invalid:5432' <<<"$full_configmap"; then fail "the DSN leake
 grep -A5 'name: MIGRATIONS_DATABASE_URL$' <<<"$api_deployment" | grep -q 'optional: true' \
   || fail "MIGRATIONS_DATABASE_URL must be an optional secretKeyRef (the binary falls back to DATABASE_URL)"
 existing="$(helm template "$release" "$chart_dir" --set database.existingSecret=my-db --set kafka.brokers=k:9092 \
-  --set config.linehaulConsumerGroup=a --set config.nodeTopologyConsumerGroup=b --set config.shippingConsumerGroup=c)"
+  --set config.linehaulConsumerGroup=a --set config.nodeTopologyConsumerGroup=b --set config.shippingConsumerGroup=c --set config.customerOrderingConsumerGroup=d)"
 grep -A4 'name: DATABASE_URL$' <<<"$existing" | grep -q 'name: my-db' || fail "database.existingSecret is not used for DATABASE_URL"
 if grep -q 'kind: Secret' <<<"$existing"; then fail "a Secret must not be created when database.existingSecret is set"; fi
 
@@ -343,7 +343,7 @@ grep -q 'app.kubernetes.io/component: analytics-reports' <<<"$reports_dep" || fa
 grep -q 'command: \["/app/lm-reports"\]' <<<"$reports_dep" || fail "the reports Deployment must run /app/lm-reports"
 for dep in "$projector_dep" "$reports_dep"; do
   if grep -q 'configMapRef:' <<<"$dep"; then fail "the analytics Deployments must not mount the api ConfigMap"; fi
-  if grep -Eq 'name: (DATABASE_URL|MIGRATIONS_DATABASE_URL|OUTBOX_[A-Z_]+|SHUTDOWN_DRAIN_DELAY|(LINEHAUL|NODE_TOPOLOGY|SHIPPING)_CONSUMER_GROUP)$' <<<"$dep"; then
+  if grep -Eq 'name: (DATABASE_URL|MIGRATIONS_DATABASE_URL|OUTBOX_[A-Z_]+|SHUTDOWN_DRAIN_DELAY|(LINEHAUL|NODE_TOPOLOGY|SHIPPING|CUSTOMER_ORDERING)_CONSUMER_GROUP)$' <<<"$dep"; then
     fail "the analytics Deployments must never get the OLTP DSN, relay or OLTP consumer env"
   fi
 done
@@ -406,7 +406,7 @@ if grep -q 'component: analytics' <<<"$an_off"; then fail "nothing of analytics 
 expect_refusal "analytics without a DSN" "analytics.database.projectorUrl" "${base[@]}" --set analytics.enabled=true
 expect_refusal "analytics without a consumer group" "analytics.projector.consumerGroup" "${base[@]}" "${an[@]}" --set analytics.projector.consumerGroup=
 expect_refusal "analytics without brokers" "kafka.brokers" --set database.url=postgres://u@h/db \
-  --set config.linehaulConsumerGroup=a --set config.nodeTopologyConsumerGroup=b --set config.shippingConsumerGroup=c "${an[@]}"
+  --set config.linehaulConsumerGroup=a --set config.nodeTopologyConsumerGroup=b --set config.shippingConsumerGroup=c --set config.customerOrderingConsumerGroup=d "${an[@]}"
 
 # ALL optional components render TOGETHER (ct lint's values file).
 together="$(helm template "$release" "$chart_dir" -f "$chart_dir/ci/all-components-values.yaml")"

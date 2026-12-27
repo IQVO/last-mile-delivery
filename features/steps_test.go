@@ -26,6 +26,7 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	registerRouteSteps(sc, w)
 	registerAssertionSteps(sc, w)
 	registerDispatchSteps(sc, w)
+	registerHoldSteps(sc, w)
 	registerHTTPSteps(sc, hw)
 	registerRuleSteps(sc, w, hw)
 }
