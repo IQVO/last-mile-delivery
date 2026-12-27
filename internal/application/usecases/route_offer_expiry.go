@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/claudioed/last-mile-delivery/internal/domain/route"
 	"github.com/claudioed/last-mile-delivery/internal/domain/shared"
@@ -41,34 +42,34 @@ func (w writer) saveOffered(ctx context.Context, r *route.Route, wv *wave.Delive
 
 // expireRoute applies the sweep to one route in the current unit of work. It
 // never waits for the route or its wave: a held row is left for the next pass.
-// It reports whether the route changed.
-func (w writer) expireRoute(ctx context.Context, id route.ID) (bool, error) {
+// It returns the events it raised: none when the route did not change.
+func (w writer) expireRoute(ctx context.Context, id route.ID) ([]shared.Event, error) {
 	r, locked, err := w.tryLockRoute(ctx, id, route.StateUnassigned)
 	if err != nil || !locked || r == nil {
-		return false, err
+		return nil, err
 	}
 	wv, err := w.Waves.Get(ctx, r.WaveID())
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	var in route.Expiry
 	if o, open := r.OpenOffer(); open {
 		if in.Offeree, err = w.Partners.Get(ctx, o.DSPID); err != nil {
-			return false, err
+			return nil, err
 		}
 		if in.Rest, err = w.partnersOf(ctx, r.NextCandidates(o.ID)); err != nil {
-			return false, err
+			return nil, err
 		}
 		in.NextID = w.IDs.NewOfferID()
 	}
 	events := r.Expire(in, wv, w.now())
 	if len(events) == 0 {
-		return false, nil
+		return nil, nil
 	}
 	if err := w.saveOffered(ctx, r, wv, events); err != nil {
-		return false, err
+		return nil, err
 	}
-	return true, nil
+	return events, nil
 }
 
 // ExpireRouteOffers is the offer sweep of ADR 0025: it expires the offers past
@@ -101,14 +102,16 @@ func (uc *ExpireRouteOffers) Execute(ctx context.Context, limit int) (int, error
 	changed := 0
 	var errs []error
 	for _, id := range ids {
-		ok, err := transact(ctx, uc.UoW, func(ctx context.Context) (bool, error) {
+		events, err := transact(ctx, uc.UoW, func(ctx context.Context) ([]shared.Event, error) {
 			return uc.expireRoute(ctx, id)
 		})
 		if err != nil {
 			errs = append(errs, err)
 		}
-		if ok {
+		if len(events) > 0 {
 			changed++
+			// The sweep never accepts, so no planning instant is needed.
+			uc.recordOffers(ctx, time.Time{}, events)
 		}
 	}
 	return changed, errors.Join(errs...)

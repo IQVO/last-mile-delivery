@@ -14,7 +14,9 @@ import (
 // changeRoute runs one command on a route under the wave-then-route lock order
 // of ADR 0022, then saves it with the events the command raised.
 func (w writer) changeRoute(ctx context.Context, id route.ID, apply func(context.Context, *route.Route, *wave.DeliveryWave) ([]shared.Event, error)) (views.Route, error) {
-	return transact(ctx, w.UoW, func(ctx context.Context) (views.Route, error) {
+	var raised []shared.Event
+	var plannedAt time.Time
+	v, err := transact(ctx, w.UoW, func(ctx context.Context) (views.Route, error) {
 		r, wv, err := w.lockedRoute(ctx, id)
 		if err != nil {
 			return views.Route{}, err
@@ -26,8 +28,13 @@ func (w writer) changeRoute(ctx context.Context, id route.ID, apply func(context
 		if err := w.saveOffered(ctx, r, wv, events); err != nil {
 			return views.Route{}, err
 		}
+		raised, plannedAt = events, r.PlannedAt()
 		return views.RouteFrom(r), nil
 	})
+	if err == nil {
+		w.recordOffers(ctx, plannedAt, raised)
+	}
+	return v, err
 }
 
 func (w writer) partnersOf(ctx context.Context, ids []partner.ID) ([]*partner.DeliveryServicePartner, error) {

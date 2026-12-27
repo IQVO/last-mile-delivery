@@ -17,7 +17,7 @@ func routeOffers(t *testing.T, f Fixture) {
 	_, err := w.Induct(trk1, stopKeyA, wave.KindDelivery, Now, Now)
 	noErr(t, err)
 	noErr(t, w.CloseInduction())
-	r, err := route.PlanUnassigned(routeA, []route.Stop{{No: 1, TrackingNumbers: []string{trk1}}}, route.Planning{Wave: w})
+	r, err := route.PlanUnassigned(routeA, []route.Stop{{No: 1, TrackingNumbers: []string{trk1}}}, route.Planning{Wave: w, At: Now})
 	noErr(t, err)
 	noErr(t, f.Routes.Save(ctxb(), r))
 

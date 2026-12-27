@@ -17,6 +17,7 @@ func Restore(s Snapshot) (*Route, error) {
 		id: s.ID, waveID: s.WaveID, dspID: s.DSPID, station: s.StationNodeID, state: s.State, stops: cloneStops(s.Stops),
 		attempts: normaliseAttempts(s.Attempts), version: s.Version,
 		candidates: slices.Clone(s.Candidates), offerTTL: s.OfferTTL, offers: normaliseOffers(s.Offers),
+		plannedAt: shared.UTC(s.PlannedAt),
 	}, nil
 }
 

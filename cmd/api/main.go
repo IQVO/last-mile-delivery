@@ -81,6 +81,11 @@ func run(ctx context.Context) error {
 		return err
 	}
 	ad.deps.AreaMetrics = areaMetrics
+	offerMetrics, err := telemetry.NewOfferMetrics()
+	if err != nil {
+		return err
+	}
+	ad.deps.OfferMetrics = offerMetrics
 
 	readiness := newReadiness(ad.pool.Ping, rt.brokers)
 	httpServer := &http.Server{

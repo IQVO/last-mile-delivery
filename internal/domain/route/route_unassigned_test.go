@@ -101,3 +101,17 @@ func TestRestoreTiesTheDSPIDToTheState(t *testing.T) {
 		t.Error("an UNASSIGNED route with an attempt must be corrupt")
 	}
 }
+
+// The planning instant is kept, to the microsecond the store holds, and round-trips.
+func TestPlanUnassignedKeepsThePlanningInstant(t *testing.T) {
+	w := closedWaveWith(t, true)
+	at := time.Date(2026, 10, 24, 6, 0, 0, 1500, time.UTC)
+	r, err := route.PlanUnassigned("route-1", oneStop("TRK-1"), route.Planning{Wave: w, At: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := route.Restore(r.Snapshot())
+	if err != nil || !again.PlannedAt().Equal(at.Truncate(time.Microsecond)) {
+		t.Fatalf("plannedAt = %v, %v", again.PlannedAt(), err)
+	}
+}
