@@ -435,6 +435,16 @@ func scenarios() []scenario {
 				return usecases.NewApplyLabelIssued(d).Execute(ctxb(), usecases.LabelIssuedCommand{EventID: "ev-1", TrackingNumber: "TRK-1", StopKey: "k-a"})
 			}
 		}},
+		{"ApplyLabelIssued with a late hold", func(t *testing.T) (*env, func(usecases.Deps) error) {
+			e := holdEnv(t)
+			e.holdWave(t, "2026-10-24", 2)
+			e.holdWave(t, "2026-10-26", 50)
+			e.holdRequest(t, "ev-h", "c-1", "a-1", "2026-10-26")
+			e.arriveAt(t, "ev-a", "TRK-1")
+			return e, func(d usecases.Deps) error {
+				return usecases.NewApplyLabelIssued(d).Execute(ctxb(), usecases.LabelIssuedCommand{EventID: "ev-l", TrackingNumber: "TRK-1", AssignmentID: "a-1", StopKey: "k-a"})
+			}
+		}},
 	}
 }
 

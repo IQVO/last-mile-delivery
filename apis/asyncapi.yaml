@@ -396,7 +396,7 @@ components:
       name: DeliveryWaveCapacityChanged
       title: Delivery wave capacity changed
       summary: The assigned stops of a wave changed.
-      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveCapacityChanged`; subject and key = the waveId. Raised when an induction adds a NEW stop to the wave (a package joining a stop already in the wave changes no count and raises nothing). `remainingStops` = `stopCapacity` - `assignedStops`. A wave with no remaining stops is no longer a candidate."
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.wave.DeliveryWaveCapacityChanged`; subject and key = the waveId. Raised when an induction adds a NEW stop to the wave (a package joining a stop already in the wave changes no count and raises nothing), and when a delivery hold learned from a late LabelIssued withdraws the last package of a stop from an OPEN wave, so `assignedStops` can also go down (ADR 0026). `remainingStops` = `stopCapacity` - `assignedStops`. A wave with no remaining stops is no longer a candidate."
       contentType: application/cloudevents+json
       headers:
         $ref: "#/components/schemas/KafkaHeaders"

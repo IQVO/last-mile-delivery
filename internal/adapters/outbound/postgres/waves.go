@@ -129,6 +129,14 @@ func (r *WaveRepository) Save(ctx context.Context, w *wave.DeliveryWave) error {
 		if err := writeWaveRow(ctx, q, s); err != nil {
 			return err
 		}
+		tracked := make([]string, len(s.Inductions))
+		for i, in := range s.Inductions {
+			tracked[i] = in.TrackingNumber
+		}
+		// Withdrawn inductions (ADR 0026). The rows left keep their positions.
+		if _, err := q.Exec(ctx, `DELETE FROM wave_inductions WHERE wave_id = $1 AND tracking_number <> ALL($2::text[])`, string(s.ID), tracked); err != nil {
+			return fmt.Errorf("delete withdrawn inductions: %w", err)
+		}
 		var stored int
 		if err := q.QueryRow(ctx, `SELECT count(*) FROM wave_inductions WHERE wave_id = $1`, string(s.ID)).Scan(&stored); err != nil {
 			return fmt.Errorf("count inductions: %w", err)
@@ -136,7 +144,8 @@ func (r *WaveRepository) Save(ctx context.Context, w *wave.DeliveryWave) error {
 		for i := stored; i < len(s.Inductions); i++ {
 			in := s.Inductions[i]
 			if _, err := q.Exec(ctx, `INSERT INTO wave_inductions (wave_id, tracking_number, stop_key, kind, inducted_at, position)
-				VALUES ($1, $2, $3, $4, $5, $6)`, string(s.ID), in.TrackingNumber, in.StopKey, string(in.Kind), in.At, i); err != nil {
+				VALUES ($1, $2, $3, $4, $5,
+				(SELECT COALESCE(MAX(position) + 1, 0) FROM wave_inductions WHERE wave_id = $1))`, string(s.ID), in.TrackingNumber, in.StopKey, string(in.Kind), in.At); err != nil {
 				return fmt.Errorf("insert induction: %w", err)
 			}
 		}
