@@ -52,7 +52,8 @@ info:
     RoutePlanned (analytics topic)
     into a separate analytical database; it acknowledges DeliveryPointFlagged,
     PackageInductionDeferred, PackageNotAttempted, RouteReleased, RouteOffered,
-    RouteOfferAccepted and RouteOfferDeclined without projecting them. It dedupes on the CloudEvents `id` in
+    RouteOfferAccepted, RouteOfferDeclined, RouteOfferExpired and RouteUncovered
+    without projecting them. It dedupes on the CloudEvents `id` in
     the same transaction as the projection, dead-letters only deterministic
     poison to `retailnetwork.last-mile-delivery.analytics.dlq` and retries
     transient failures without a bound. It reads no sibling's topic.
@@ -132,6 +133,10 @@ channels:
         $ref: "#/components/messages/RouteOfferAccepted"
       RouteOfferDeclined:
         $ref: "#/components/messages/RouteOfferDeclined"
+      RouteOfferExpired:
+        $ref: "#/components/messages/RouteOfferExpired"
+      RouteUncovered:
+        $ref: "#/components/messages/RouteUncovered"
       PackageInductionDeferred:
         $ref: "#/components/messages/PackageInductionDeferred"
       PackageReturnInitiated:
@@ -211,6 +216,8 @@ operations:
       - $ref: "#/channels/lastMileEvents/messages/RouteOffered"
       - $ref: "#/channels/lastMileEvents/messages/RouteOfferAccepted"
       - $ref: "#/channels/lastMileEvents/messages/RouteOfferDeclined"
+      - $ref: "#/channels/lastMileEvents/messages/RouteOfferExpired"
+      - $ref: "#/channels/lastMileEvents/messages/RouteUncovered"
       - $ref: "#/channels/lastMileEvents/messages/PackageInductionDeferred"
       - $ref: "#/channels/lastMileEvents/messages/PackageReturnInitiated"
       - $ref: "#/channels/lastMileEvents/messages/DeliveryPointFlagged"
@@ -238,7 +245,7 @@ operations:
       cmd/lm-projector in the consumer group ANALYTICS_CONSUMER_GROUP (default
       last-mile-delivery-analytics), one reader over this topic and the analytics
       topic. Dispatches on the full `type`; PackageInductionDeferred,
-      DeliveryPointFlagged, PackageNotAttempted, RouteReleased, RouteOffered, RouteOfferAccepted and RouteOfferDeclined are acknowledged without projection; any other type or a non-CloudEvents message is skipped
+      DeliveryPointFlagged, PackageNotAttempted, RouteReleased, RouteOffered, RouteOfferAccepted, RouteOfferDeclined, RouteOfferExpired and RouteUncovered are acknowledged without projection; any other type or a non-CloudEvents message is skipped
       with a sampled warning; poison goes to
       retailnetwork.last-mile-delivery.analytics.dlq.
     tags:
@@ -597,7 +604,7 @@ components:
       title: Route offered
       summary: A route without a partner was offered to one candidate.
       x-no-consumer-reason: "No consumer yet - the fact is new. An assigned route is told to existing readers by RoutePlanned; a partner-facing or dispatch-planning reader may later declare this type."
-      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered`; subject = the routeId, key = the routeId. Raised by POST /routes/{routeId}/offers and by a decline that moves to the next candidate (ADR 0025). The offer can be accepted until expiresAt. It carries no amount. The analytics projector acknowledges this type without projecting it."
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered`; subject = the routeId, key = the routeId. Raised by POST /routes/{routeId}/offers and by a decline or an expiry that moves to the next candidate (ADR 0025). The offer can be accepted until expiresAt. It carries no amount. The analytics projector acknowledges this type without projecting it."
       contentType: application/cloudevents+json
       headers:
         $ref: "#/components/schemas/KafkaHeaders"
@@ -688,6 +695,70 @@ components:
               offerId: "offer-1f0a"
               dspId: "dsp-77a0"
               at: "2026-10-24T07:05:00Z"
+
+    RouteOfferExpired:
+      name: RouteOfferExpired
+      title: Route offer expired
+      summary: The open offer lapsed without an answer.
+      x-no-consumer-reason: "No consumer yet - the fact is new. An assigned route is told to existing readers by RoutePlanned; a partner-facing or dispatch-planning reader may later declare this type."
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired`; subject = the routeId, key = the routeId. Raised by the offer sweep when the open offer is past expiresAt, the delivery window has ended or the offered partner is no longer ACTIVE (ADR 0025). It carries no amount. The analytics projector acknowledges this type without projecting it."
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      tags:
+        - name: route
+      payload:
+        $ref: "#/components/schemas/RouteOfferExpiredEvent"
+      examples:
+        - name: routeOfferExpired
+          summary: The open offer lapsed without an answer.
+          payload:
+            specversion: "1.0"
+            id: "8d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f54"
+            source: "/retailnetwork/last-mile-delivery"
+            type: "com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired"
+            subject: "route-81c2"
+            time: "2026-10-24T07:20:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:last-mile-delivery:events:RouteOfferExpired:v1"
+            data:
+              routeId: "route-81c2"
+              offerId: "offer-1f0a"
+              dspId: "dsp-77a0"
+              at: "2026-10-24T07:20:00Z"
+
+    RouteUncovered:
+      name: RouteUncovered
+      title: Route uncovered
+      summary: Nobody will take the route; its packages are free again.
+      x-no-consumer-reason: "No consumer yet - the fact is new. The route never left the station; what happens to the packages is told by the events that already have readers: a next-wave induction or PackageInductionDeferred. A dispatch-planning reader may later declare this type."
+      description: "`type` = `com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered`; subject = the routeId, key = the routeId. Raised once, by a decline or by the offer sweep, when no candidate is left (EXHAUSTED) or the delivery window has ended (WINDOW_CLOSED); the route is terminal UNCOVERED (ADR 0025). While the wave is INDUCTION_CLOSED the packages return to its planning pool; in a DISPATCHED wave they are re-inducted onto the next eligible wave or PackageInductionDeferred is raised. A consumer must tolerate a reason it does not know. It carries no amount. The analytics projector acknowledges this type without projecting it."
+      contentType: application/cloudevents+json
+      headers:
+        $ref: "#/components/schemas/KafkaHeaders"
+      tags:
+        - name: route
+      payload:
+        $ref: "#/components/schemas/RouteUncoveredEvent"
+      examples:
+        - name: routeUncovered
+          summary: Nobody will take the route; its packages are free again.
+          payload:
+            specversion: "1.0"
+            id: "8d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f55"
+            source: "/retailnetwork/last-mile-delivery"
+            type: "com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered"
+            subject: "route-81c2"
+            time: "2026-10-24T07:20:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:retailnetwork:last-mile-delivery:events:RouteUncovered:v1"
+            data:
+              routeId: "route-81c2"
+              waveId: "wave-3b9f"
+              stationNodeId: "node-ds-01"
+              trackingNumbers: ["TRK-000123", "TRK-000124"]
+              reason: "EXHAUSTED"
+              uncoveredAt: "2026-10-24T07:20:00Z"
 
     RouteReleased:
       name: RouteReleased
@@ -1183,6 +1254,36 @@ components:
                 offerId: { type: string }
                 dspId: { type: string }
                 at: { type: string, format: date-time }
+
+    RouteOfferExpiredEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [routeId, offerId, dspId, at]
+              properties:
+                routeId: { type: string }
+                offerId: { type: string }
+                dspId: { type: string }
+                at: { type: string, format: date-time }
+
+    RouteUncoveredEvent:
+      allOf:
+        - $ref: "#/components/schemas/CloudEventEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [routeId, waveId, stationNodeId, trackingNumbers, reason, uncoveredAt]
+              properties:
+                routeId: { type: string }
+                waveId: { type: string }
+                stationNodeId: { type: string }
+                trackingNumbers: { type: array, minItems: 1, items: { type: string }, description: Every package the route held, in stop order. }
+                reason: { type: string, enum: [EXHAUSTED, WINDOW_CLOSED] }
+                uncoveredAt: { type: string, format: date-time }
 
     RouteReleasedEvent:
       allOf:

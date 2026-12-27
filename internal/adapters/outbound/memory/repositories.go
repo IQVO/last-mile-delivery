@@ -113,12 +113,12 @@ func (r *RouteRepository) Get(ctx context.Context, id route.ID) (*route.Route, e
 }
 
 // PackagesInWave returns every tracking number of every route of the wave
-// that is not RELEASED (ADR 0022).
+// that is neither RELEASED (ADR 0022) nor UNCOVERED (ADR 0025).
 func (r *RouteRepository) PackagesInWave(ctx context.Context, id wave.ID) ([]string, error) {
 	defer r.s.enter(ctx)()
 	out := []string{}
 	for _, s := range r.s.st.routes {
-		if s.WaveID != id || s.State == route.StateReleased {
+		if s.WaveID != id || s.State == route.StateReleased || s.State == route.StateUncovered {
 			continue
 		}
 		for _, st := range s.Stops {
@@ -130,12 +130,12 @@ func (r *RouteRepository) PackagesInWave(ctx context.Context, id wave.ID) ([]str
 }
 
 // CountUncompleted returns how many routes of the wave are neither COMPLETED,
-// CLOSED (ADR 0021) nor RELEASED (ADR 0022).
+// CLOSED (ADR 0021), RELEASED (ADR 0022) nor UNCOVERED (ADR 0025).
 func (r *RouteRepository) CountUncompleted(ctx context.Context, id wave.ID) (int, error) {
 	defer r.s.enter(ctx)()
 	n := 0
 	for _, s := range r.s.st.routes {
-		if s.WaveID == id && s.State != route.StateCompleted && s.State != route.StateClosed && s.State != route.StateReleased {
+		if s.WaveID == id && s.State != route.StateCompleted && s.State != route.StateClosed && s.State != route.StateReleased && s.State != route.StateUncovered {
 			n++
 		}
 	}

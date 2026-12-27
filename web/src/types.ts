@@ -3,7 +3,7 @@
 export const WAVE_STATES = ["OPEN", "INDUCTION_CLOSED", "DISPATCHED", "COMPLETED", "CANCELLED"] as const;
 export type WaveState = (typeof WAVE_STATES)[number];
 
-export const ROUTE_STATES = ["PLANNED", "OUT_FOR_DELIVERY", "COMPLETED", "UNASSIGNED"] as const;
+export const ROUTE_STATES = ["PLANNED", "OUT_FOR_DELIVERY", "COMPLETED", "UNASSIGNED", "UNCOVERED"] as const;
 export type RouteState = (typeof ROUTE_STATES)[number];
 
 export const OUTCOMES = ["DELIVERED", "FAILED"] as const;
@@ -57,7 +57,7 @@ export interface Attempt {
 export interface Route {
   routeId: string;
   waveId: string;
-  /** Absent on an UNASSIGNED route (ADR 0025). */
+  /** Absent on an UNASSIGNED or UNCOVERED route (ADR 0025). */
   dspId?: string;
   stationNodeId: string;
   state: RouteState;

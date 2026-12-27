@@ -37,6 +37,8 @@ Source: `apis/asyncapi.yaml` (channels `lastMileEvents`, `lastMileAnalytics`, `l
 | `RouteOffered` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered` | `...last-mile-delivery.events` | `routeId` |
 | `RouteOfferAccepted` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted` | `...last-mile-delivery.events` | `routeId` |
 | `RouteOfferDeclined` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined` | `...last-mile-delivery.events` | `routeId` |
+| `RouteOfferExpired` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired` | `...last-mile-delivery.events` | `routeId` |
+| `RouteUncovered` | `com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered` | `...last-mile-delivery.events` | `routeId` |
 | `PackageInductionDeferred` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | `...last-mile-delivery.events` | tracking number |
 | `PackageReturnInitiated` | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | `...last-mile-delivery.events` | tracking number |
 | `DeliveryPointFlagged` | `com.retailnetwork.logistics.last-mile-delivery.deliverypointprofile.DeliveryPointFlagged` | `...last-mile-delivery.events` | the profile's `stopKey` |

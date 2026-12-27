@@ -21,6 +21,8 @@ var routeCases = []named{
 	{"a released route round-trips, holds no package and counts as done", routeReleased},
 	{"an unassigned route round-trips without a dspId and holds its packages", routeUnassigned},
 	{"an offer cascade round-trips and assigns the accepting partner", routeOffers},
+	{"an uncovered route round-trips, holds no package and counts as done", routeUncovered},
+	{"the offer sweep lists the routes with work to do", routeListDueOffers},
 	{"routes of a partner by state are listed ascending and bounded", routeListOfPartner},
 	{"planned routes of inactive partners are listed after the cursor", routeListPlannedOfInactive},
 	{"try-lock takes a free route and misses an unknown one", routeTryLock},

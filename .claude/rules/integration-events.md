@@ -66,6 +66,8 @@ structured content mode. This is a hard rule, not a preference:
 | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOffered` | events | routeId |
 | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferAccepted` | events | routeId |
 | `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferDeclined` | events | routeId |
+| `com.retailnetwork.logistics.last-mile-delivery.route.RouteOfferExpired` | events | routeId |
+| `com.retailnetwork.logistics.last-mile-delivery.route.RouteUncovered` | events | routeId |
 | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageInductionDeferred` | events | trackingNumber |
 | `com.retailnetwork.logistics.last-mile-delivery.packageattempthistory.PackageReturnInitiated` | events | trackingNumber |
 

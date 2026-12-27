@@ -8,7 +8,8 @@
 // (ReleaseRoute, ADR 0022: the partner was deactivated before the van left). A
 // route planned without a partner is UNASSIGNED (ADR 0025): it has no dspId,
 // holds its packages and cannot start. Such a route is offered to ranked
-// partners one at a time (route_offer.go); acceptance makes it PLANNED. RecordAttempt keeps OUT_FOR_DELIVERY. Invariants: stops <= the
+// partners one at a time (route_offer.go); acceptance makes it PLANNED. With no
+// partner left it is UNCOVERED (route_offer_expiry.go), terminal. RecordAttempt keeps OUT_FOR_DELIVERY. Invariants: stops <= the
 // partner's van capacity (ErrRouteOverCapacity); an attempt is recorded only on an
 // OUT_FOR_DELIVERY route (ErrRouteNotStarted); a package is delivered at most once
 // (ErrAlreadyDelivered). Gap Register G34 adds: a route holds only packages
@@ -73,12 +74,15 @@ const (
 	StateReleased State = "RELEASED"
 	// StateUnassigned: planned without a partner; no dspId (ADR 0025).
 	StateUnassigned State = "UNASSIGNED"
+	// StateUncovered: terminal; nobody took the offered route. It has no dspId
+	// and holds no package any more (ADR 0025).
+	StateUncovered State = "UNCOVERED"
 )
 
-// Valid reports whether s is one of the six states.
+// Valid reports whether s is one of the seven states.
 func (s State) Valid() bool {
 	switch s {
-	case StatePlanned, StateOutForDelivery, StateCompleted, StateClosed, StateReleased, StateUnassigned:
+	case StatePlanned, StateOutForDelivery, StateCompleted, StateClosed, StateReleased, StateUnassigned, StateUncovered:
 		return true
 	}
 	return false
@@ -288,7 +292,8 @@ func (r *Route) ID() ID { return r.id }
 // WaveID returns the wave the route runs in.
 func (r *Route) WaveID() wave.ID { return r.waveID }
 
-// DSPID returns the partner running the route; empty while UNASSIGNED.
+// DSPID returns the partner running the route; empty while UNASSIGNED or
+// UNCOVERED.
 func (r *Route) DSPID() partner.ID { return r.dspID }
 
 // StationNodeID returns the station, copied from the wave.

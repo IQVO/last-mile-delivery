@@ -37,7 +37,7 @@ type OfferID string
 // OfferState is the lifecycle state of an offer.
 type OfferState string
 
-// The offer states. EXPIRED is reserved for the expiry sweep (ADR 0025).
+// The offer states. EXPIRED is set by the expiry sweep (ADR 0025).
 const (
 	OfferOpen     OfferState = "OPEN"
 	OfferAccepted OfferState = "ACCEPTED"
@@ -155,8 +155,8 @@ type Refusal struct {
 
 // DeclineOffer declines the open offer and offers the route to the first of the
 // remaining candidates that can still run it. With none left, or the wave past
-// taking offers, the route stays UNASSIGNED with no open offer. It raises
-// RouteOfferDeclined and, with a next candidate, RouteOffered.
+// taking offers, the route becomes UNCOVERED. It raises RouteOfferDeclined and
+// then RouteOffered or RouteUncovered.
 func (r *Route) DeclineOffer(in Refusal, wv *wave.DeliveryWave, now time.Time) ([]shared.Event, error) {
 	i, err := r.answerable(in.OfferID, now)
 	if err != nil {
@@ -164,19 +164,10 @@ func (r *Route) DeclineOffer(in Refusal, wv *wave.DeliveryWave, now time.Time) (
 	}
 	r.offers[i].State = OfferDeclined
 	r.version++
-	events := []shared.Event{RouteOfferDeclined{
+	declined := RouteOfferDeclined{
 		Header: shared.Header{Version: r.version, At: shared.UTC(now)}, RouteID: r.id, OfferID: in.OfferID, DSPID: r.offers[i].DSPID,
-	}}
-	if !takesOffers(wv, now) {
-		return events, nil
 	}
-	for _, p := range in.Rest {
-		rank := slices.Index(r.candidates, p.ID()) + 1
-		if rank > r.offers[i].Rank && r.checkCandidate(p) == nil {
-			return append(events, r.open(in.NextID, rank, wv, now)), nil
-		}
-	}
-	return events, nil
+	return []shared.Event{declined, r.advance(r.offers[i].Rank, in.Rest, in.NextID, wv, now)}, nil
 }
 
 // NextCandidates returns the candidates ranked after the offer, in rank order.
@@ -213,6 +204,8 @@ func (r *Route) answerable(id OfferID, now time.Time) (int, error) {
 	switch {
 	case i < 0:
 		return 0, fmt.Errorf("%w: %s on route %s", ErrOfferNotFound, id, r.id)
+	case r.offers[i].State == OfferExpired:
+		return 0, fmt.Errorf("%w: offer %s", ErrOfferExpired, id)
 	case r.offers[i].State != OfferOpen:
 		return 0, fmt.Errorf("%w: offer %s is %s", ErrOfferNotOpen, id, r.offers[i].State)
 	case !now.Before(r.offers[i].ExpiresAt):

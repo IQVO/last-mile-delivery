@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 
@@ -27,6 +28,24 @@ func (r *RouteRepository) ListPlannedOfInactivePartners(ctx context.Context, aft
 	return r.ids(func(s route.Snapshot) bool {
 		p, ok := r.s.st.partners[s.DSPID]
 		return s.State == route.StatePlanned && ok && p.State == partner.StateInactive
+	}, after, limit), nil
+}
+
+// ListDueOffers returns at most limit ids of the UNASSIGNED routes the offer
+// sweep has work for, after the cursor, ascending.
+func (r *RouteRepository) ListDueOffers(ctx context.Context, now time.Time, after route.ID, limit int) ([]route.ID, error) {
+	defer r.s.enter(ctx)()
+	return r.ids(func(s route.Snapshot) bool {
+		if s.State != route.StateUnassigned {
+			return false
+		}
+		if w, ok := r.s.st.waves[s.WaveID]; ok && !w.WindowEnd.After(now) {
+			return true
+		}
+		return slices.ContainsFunc(s.Offers, func(o route.Offer) bool {
+			p, ok := r.s.st.partners[o.DSPID]
+			return o.State == route.OfferOpen && (!o.ExpiresAt.After(now) || (ok && p.State == partner.StateInactive))
+		})
 	}, after, limit), nil
 }
 

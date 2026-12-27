@@ -53,12 +53,12 @@ func checkSnapshot(s Snapshot) error {
 	return nil
 }
 
-// checkSnapshotPartner: an UNASSIGNED route has no dspId, every other one has a
-// valid dspId (ADR 0025).
+// checkSnapshotPartner: an UNASSIGNED or UNCOVERED route has no dspId, every
+// other one has a valid dspId (ADR 0025).
 func checkSnapshotPartner(s Snapshot) error {
-	if s.State == StateUnassigned {
+	if s.State == StateUnassigned || s.State == StateUncovered {
 		if s.DSPID != "" {
-			return errors.New("an UNASSIGNED route has no dspId")
+			return errors.New("an UNASSIGNED or UNCOVERED route has no dspId")
 		}
 		return nil
 	}
@@ -69,14 +69,14 @@ func checkSnapshotPartner(s Snapshot) error {
 }
 
 // mayHoldAttempts reports whether a route in state s may have attempts: an
-// UNASSIGNED, PLANNED or RELEASED route never left the station.
+// UNASSIGNED, UNCOVERED, PLANNED or RELEASED route never left the station.
 func (s State) mayHoldAttempts() bool {
-	return s != StatePlanned && s != StateReleased && s != StateUnassigned
+	return s != StatePlanned && s != StateReleased && s != StateUnassigned && s != StateUncovered
 }
 
 func checkSnapshotAttempts(s Snapshot) error {
 	if !s.State.mayHoldAttempts() && len(s.Attempts) > 0 {
-		return errors.New("an UNASSIGNED, PLANNED or RELEASED route has no attempts")
+		return errors.New("an UNASSIGNED, UNCOVERED, PLANNED or RELEASED route has no attempts")
 	}
 	on := map[string]bool{}
 	for _, st := range s.Stops {

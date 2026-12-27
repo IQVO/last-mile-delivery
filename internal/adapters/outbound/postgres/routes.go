@@ -94,10 +94,10 @@ func loadAttempts(ctx context.Context, q querier, routeID string) ([]route.Attem
 }
 
 // PackagesInWave returns every tracking number of every route of the wave
-// that is not RELEASED (ADR 0022).
+// that is neither RELEASED (ADR 0022) nor UNCOVERED (ADR 0025).
 func (r *RouteRepository) PackagesInWave(ctx context.Context, id wave.ID) ([]string, error) {
 	rows, err := queryFor(ctx, r.pool).Query(ctx, `SELECT p.tracking_number FROM route_stop_packages p
-		JOIN routes r ON r.route_id = p.route_id WHERE r.wave_id = $1 AND r.state <> 'RELEASED' ORDER BY p.tracking_number`, string(id))
+		JOIN routes r ON r.route_id = p.route_id WHERE r.wave_id = $1 AND r.state NOT IN ('RELEASED', 'UNCOVERED') ORDER BY p.tracking_number`, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("packages in wave: %w", err)
 	}
@@ -114,10 +114,10 @@ func (r *RouteRepository) PackagesInWave(ctx context.Context, id wave.ID) ([]str
 }
 
 // CountUncompleted returns how many routes of the wave are neither COMPLETED,
-// CLOSED (ADR 0021) nor RELEASED (ADR 0022).
+// CLOSED (ADR 0021), RELEASED (ADR 0022) nor UNCOVERED (ADR 0025).
 func (r *RouteRepository) CountUncompleted(ctx context.Context, id wave.ID) (int, error) {
 	var n int
-	err := queryFor(ctx, r.pool).QueryRow(ctx, `SELECT count(*) FROM routes WHERE wave_id = $1 AND state NOT IN ('COMPLETED', 'CLOSED', 'RELEASED')`, string(id)).Scan(&n)
+	err := queryFor(ctx, r.pool).QueryRow(ctx, `SELECT count(*) FROM routes WHERE wave_id = $1 AND state NOT IN ('COMPLETED', 'CLOSED', 'RELEASED', 'UNCOVERED')`, string(id)).Scan(&n)
 	return n, err
 }
 
@@ -132,6 +132,17 @@ func (r *RouteRepository) ListOfPartner(ctx context.Context, dsp partner.ID, sta
 func (r *RouteRepository) ListPlannedOfInactivePartners(ctx context.Context, after route.ID, limit int) ([]route.ID, error) {
 	return r.listIDs(ctx, `SELECT r.route_id FROM routes r JOIN delivery_service_partners p ON p.dsp_id = r.dsp_id
 		WHERE r.state = 'PLANNED' AND p.state = 'INACTIVE' AND r.route_id > $1 ORDER BY r.route_id LIMIT $2`, string(after), limit)
+}
+
+// ListDueOffers returns at most limit ids of the UNASSIGNED routes the offer
+// sweep has work for, after the cursor, ascending. "dsp_id IS NULL" holds for
+// every UNASSIGNED route and lets routes_dsp_state_idx serve the scan.
+func (r *RouteRepository) ListDueOffers(ctx context.Context, now time.Time, after route.ID, limit int) ([]route.ID, error) {
+	return r.listIDs(ctx, `SELECT r.route_id FROM routes r JOIN delivery_waves w ON w.wave_id = r.wave_id
+		WHERE r.dsp_id IS NULL AND r.state = 'UNASSIGNED' AND r.route_id > $2 AND (w.window_end <= $1 OR EXISTS (
+			SELECT 1 FROM route_offers o LEFT JOIN delivery_service_partners p ON p.dsp_id = o.dsp_id
+			WHERE o.route_id = r.route_id AND o.state = 'OPEN' AND (o.expires_at <= $1 OR p.state = 'INACTIVE')))
+		ORDER BY r.route_id LIMIT $3`, now, string(after), limit)
 }
 
 func (r *RouteRepository) listIDs(ctx context.Context, sql string, args ...any) ([]route.ID, error) {
