@@ -65,10 +65,11 @@ func Decide(r Request, arrived bool, today string, now time.Time) (*Hold, shared
 		Header: shared.Header{Version: 1, At: shared.UTC(now)}, ChangeID: r.ChangeID, OrderID: r.OrderID, GroupNo: r.GroupNo,
 		AssignmentID: r.AssignmentID, NotBeforeDate: r.NotBeforeDate,
 	}
-	switch {
-	case arrived:
+	// Two ifs, not a tagless switch: gremlins does not cover a case condition.
+	if arrived {
 		return nil, DeliveryHoldRefused{Answer: answer, Reason: ReasonAlreadyAtStation}
-	case r.NotBeforeDate < today:
+	}
+	if r.NotBeforeDate < today {
 		return nil, DeliveryHoldRefused{Answer: answer, Reason: ReasonDatePassed}
 	}
 	return &Hold{AssignmentID: r.AssignmentID, ChangeID: r.ChangeID, NotBeforeDate: r.NotBeforeDate, TrackingNumbers: r.TrackingNumbers},
