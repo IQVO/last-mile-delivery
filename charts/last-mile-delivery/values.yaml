@@ -196,11 +196,11 @@ readinessProbe:
 
 # Room for the binary's sequential graceful shutdown (cmd/api/main.go):
 # SHUTDOWN_DRAIN_DELAY (default 5s) + HTTP drain (shutdownTimeout 10s) +
-# three consumers awaited one after the other (workerDrainTimeout 10s each =
-# 30s) + outbox relay (workerDrainTimeout 10s) = 55s worst case. The chart
-# refuses anything below config.shutdownDrainDelay + 50: a shorter grace
+# four consumers awaited one after the other (workerDrainTimeout 10s each =
+# 40s) + outbox relay (workerDrainTimeout 10s) = 65s worst case. The chart
+# refuses anything below config.shutdownDrainDelay + 60: a shorter grace
 # period SIGKILLs the consumers or the relay mid-drain.
-terminationGracePeriodSeconds: 60
+terminationGracePeriodSeconds: 70
 
 nodeSelector: {}
 tolerations: []

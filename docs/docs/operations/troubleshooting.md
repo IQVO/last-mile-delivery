@@ -19,7 +19,7 @@ Symptom, cause, check, fix. Every message quoted below is a string in the code. 
 | `A2A_AGENT_URL is required: the Agent Card must advertise the absolute http(s) URL ...` or `A2A_AGENT_URL="..." is not an absolute http(s) URL` | `cmd/a2a` has no default for the advertised URL | the value must have `http` or `https` and a host | e.g. `http://last-mile-delivery-a2a.warehouse-systems.svc.cluster.local:8093/` |
 | `run migrations: ...` after retries, pod killed by the startup probe | wrong or unreachable `DATABASE_URL`/`MIGRATIONS_DATABASE_URL`, or a pooled DSN used for migrations | logs show `retrying` WARN lines with `op="run migrations"` (5 attempts, 15 s of backoff) | point `MIGRATIONS_DATABASE_URL` at a direct session-mode DSN; golang-migrate's advisory lock does not work through PgBouncer transaction pooling |
 | `http server listening` never appears, `bind: address already in use` | `HTTP_ADDR`, `MCP_ADDR` or `A2A_ADDR` collides with another process | `lsof -i :8080` | change the address |
-| Helm: `config.linehaulConsumerGroup is required ...`, `... sets MODE ...`, `terminationGracePeriodSeconds is 30 - want at least 55` | chart guard rails | the message names the value | set the value; there is no `*_MODE` to set |
+| Helm: `config.linehaulConsumerGroup is required ...`, `... sets MODE ...`, `terminationGracePeriodSeconds is 30 - want at least 65` | chart guard rails | the message names the value | set the value; there is no `*_MODE` to set |
 
 ## REST answers errors
 
