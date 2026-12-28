@@ -2,7 +2,7 @@
 
 harness-template: v4
 
-Retail network, bounded context Last-Mile Delivery (Supporting, logistics tier). Owns DeliveryWave, Route, DeliveryServicePartner and the PackageAttemptHistory read-side counter; publishes waves, routes and attempts; consumes LoadArrived (linehaul-transportation), NodeRegistered + ServiceAreaAssigned (node-topology) and LabelIssued (shipping-and-tracking); calls no sibling.
+Retail network, bounded context Last-Mile Delivery (Supporting, logistics tier). Owns DeliveryWave, Route, DeliveryServicePartner and the PackageAttemptHistory read-side counter; publishes waves, routes and attempts; consumes LoadArrived (linehaul-transportation), NodeRegistered + ServiceAreaAssigned (node-topology), LabelIssued (shipping-and-tracking) and DeliveryChangeRequested (customer-ordering, answered with DeliveryHoldAccepted/Refused, ADR 0026); calls no sibling.
 Design source of truth: IQVO/warehouse-docs `network/model/model.yaml` (context last-mile-delivery), superseded where docs/adr and the cross-context contract decisions say so. This service belongs to the retail network, not the warehouse-systems fleet.
 This project is a domain-driven design study, not associated with any company: never name a real company, brand or product in code, comments, ADRs, specs, tests or fixtures (README `## Disclaimer`).
 
@@ -14,23 +14,23 @@ Agent authority: every MCP tool and A2A skill declares a level (`com.warehouse/a
 Guides: `python3 scripts/harness/repo_lint.py`, `python3 scripts/harness/guide_lint.py` must stay clean. Never gate a commit on a piped command.
 
 ## Layout (hexagonal)
-`internal/domain/{shared,wave,route,partner,history}` pure Go; `internal/application/{ports (interfaces only),repository (filters),views,usecases,outbox}`;
+`internal/domain/{shared,wave,route,partner,history,hold,deliverypoint}` pure Go; `internal/application/{ports (interfaces only),repository (filters),views,usecases,outbox}`;
 `internal/adapters/inbound/{http (chi),kafka (consumers, inbox, DLQ)}`; `internal/adapters/outbound/{postgres,kafka,outbox,system,memory,repocontract}`; `internal/adapters/kafka/cloudevents` (the ONLY envelope builder);
 `internal/testing/{pgtest,kafkatest}` (testcontainers helpers); `cmd/api` (composition root, `run(ctx)`), `cmd/mcp` and `cmd/a2a` (read-only composition roots); `docs/` (Docusaurus site: pages in `docs/docs/`, ADRs in `docs/adr/`); `features/` (godog, never a .go file at the repo root). Migrations are embedded in `internal/adapters/outbound/postgres/migrations`.
 
 ## Runtime rule
-Real PostgreSQL and Kafka only. `DATABASE_URL`, `KAFKA_BROKERS`, `LINEHAUL_CONSUMER_GROUP`, `NODE_TOPOLOGY_CONSUMER_GROUP`, `SHIPPING_CONSUMER_GROUP` are mandatory (boot error naming the variable, before the listener binds; `MIGRATIONS_DATABASE_URL` optional).
+Real PostgreSQL and Kafka only. `DATABASE_URL`, `KAFKA_BROKERS`, `LINEHAUL_CONSUMER_GROUP`, `NODE_TOPOLOGY_CONSUMER_GROUP`, `SHIPPING_CONSUMER_GROUP`, `CUSTOMER_ORDERING_CONSUMER_GROUP` are mandatory (boot error naming the variable, before the listener binds; `MIGRATIONS_DATABASE_URL` optional).
 The outbox relay is always on (`OUTBOX_MAX_ATTEMPTS` default 20, 0 = unlimited; `OUTBOX_RELAY_INTERVAL` 1s); the process exits non-zero when the relay or a consumer ends on its own.
 `/healthz` = liveness; `/readyz` = drain gate + Postgres ping + Kafka metadata request with an EMPTY non-nil topic list on a FRESH connection per check (kafka-go's Client.Metadata is cached and stays "ready" after the broker is gone).
 Shutdown: /readyz 503, `SHUTDOWN_DRAIN_DELAY` (5s), drain HTTP, stop consumers and relay. cmd/** never imports internal/adapters/outbound/memory or repocontract. No authentication on REST. See docs/adr/0005.
 
 ## REST
-chi router implementing every operation of apis/openapi.yaml (12 routes) plus /healthz, /readyz. Every POST takes `Idempotency-Key` (table `idempotency_keys`, key GLOBAL — looked up alone, fingerprint = method + path + body hash, 24h, replays the stored answer; same key + other request = 409 `idempotency-key-reused`; replay carries `Idempotency-Replayed: true`; fleet REST guideline, ADR 0010). List GETs page with `limit` + keyset `cursor`, body `{items,nextCursor}`.
+chi router implementing every operation of apis/openapi.yaml (including route offers, ADR 0025) plus /healthz, /readyz. Every POST takes `Idempotency-Key` (table `idempotency_keys`, key GLOBAL — looked up alone, fingerprint = method + path + body hash, 24h, replays the stored answer; same key + other request = 409 `idempotency-key-reused`; replay carries `Idempotency-Replayed: true`; fleet REST guideline, ADR 0010). List GETs page with `limit` + keyset `cursor`, body `{items,nextCursor}`.
 NUL: 404 in the path, 422 `validation-failed` in query/body. Errors are RFC 9457 problem+json, `type` = slug: not-found, illegal-transition, concurrent-update, validation-failed + one kebab-case slug per model Err (internal/adapters/inbound/http/errors.go).
 
 ## Events: CloudEvents 1.0 is MANDATORY
-type `com.retailnetwork.logistics.last-mile-delivery.<entity>.<Event>` (entity: wave, route, packageattempthistory); source `/retailnetwork/last-mile-delivery`; dataschema `urn:retailnetwork:last-mile-delivery:<stream>:<Event>:v1`;
-seven events on `retailnetwork.last-mile-delivery.events`, `RoutePlanned` ONLY on `.analytics`; subject and Kafka key = aggregate id (tracking number for the history events); header `content-type: application/cloudevents+json; charset=UTF-8`.
+type `com.retailnetwork.logistics.last-mile-delivery.<entity>.<Event>` (entity: wave, route, packageattempthistory, deliveryhold, deliverypointprofile); source `/retailnetwork/last-mile-delivery`; dataschema `urn:retailnetwork:last-mile-delivery:<stream>:<Event>:v1`;
+21 events on `retailnetwork.last-mile-delivery.events`, `RoutePlanned` ONLY on `.analytics`; subject and Kafka key = aggregate id (tracking number for the history events); header `content-type: application/cloudevents+json; charset=UTF-8`.
 Use internal/adapters/kafka/cloudevents only. Transactional outbox: aggregates + outbox rows in ONE Postgres transaction. Consumers: full-type dispatch, tolerant decoding, inbox `processed_events` in the same transaction as the effect, retry then `<topic>.dlq`.
 A new event: domain struct + apis/asyncapi.yaml + ADR 0004 `type:` line in the SAME commit + encoder payload + golden test (.claude/skills/how-to-add-an-integration-event).
 
